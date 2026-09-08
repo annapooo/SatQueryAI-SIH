@@ -1,0 +1,11 @@
+model:
+  name: "rsvqa-base"
+  pretrained_path: null
+  num_epochs: 10
+  batch_size: 16
+  learning_rate: 1.0e-4
+
+data:
+  dataset_name: "RSVQA-LR"
+  train_split: "train"
+  val_split: "val"
