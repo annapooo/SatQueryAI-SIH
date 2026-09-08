@@ -24,6 +24,69 @@ function App() {
   const [query, setQuery] = useState('');
   const [selectedPreset, setSelectedPreset] = useState(null);
   const [activeTab, setActiveTab] = useState('overview');
+  const [t1File, setT1File] = useState(null);
+  const [t2File, setT2File] = useState(null);
+  const [t1Preview, setT1Preview] = useState(null);
+  const [t2Preview, setT2Preview] = useState(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState(null);
+  const [analysisResult, setAnalysisResult] = useState(null);
+
+  const isChangeDetection = selectedPreset === 'change';
+
+  useEffect(() => {
+    if (!t1File) {
+      setT1Preview(null);
+      return undefined;
+    }
+
+    const previewUrl = URL.createObjectURL(t1File);
+    setT1Preview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [t1File]);
+
+  useEffect(() => {
+    if (!t2File) {
+      setT2Preview(null);
+      return undefined;
+    }
+
+    const previewUrl = URL.createObjectURL(t2File);
+    setT2Preview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [t2File]);
+
+  const handleImageSelection = (setter) => (event) => {
+    setter(event.target.files?.[0] || null);
+    setAnalysisError(null);
+    setAnalysisResult(null);
+  };
+
+  const handlePipelineRun = async () => {
+    if (!isChangeDetection) {
+      alert(`SatQuery AI Pipeline Ready! Query: "${query}"`);
+      return;
+    }
+
+    if (!t1File || !t2File) {
+      setAnalysisError('Select both the earlier T1 image and later T2 image before running analysis.');
+      return;
+    }
+
+    setAnalysisLoading(true);
+    setAnalysisError(null);
+    setAnalysisResult(null);
+    try {
+      const result = await apiService.analyzeUpload(query, [t1File, t2File]);
+      setAnalysisResult(result);
+    } catch (err) {
+      setAnalysisError(
+        err.response?.data?.detail || err.message || 'The change analysis request failed.'
+      );
+    } finally {
+      setAnalysisLoading(false);
+    }
+  };
 
   const presets = [
     {
@@ -268,15 +331,109 @@ function App() {
                 className="flex-1 bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
               />
               <button
-                disabled={!query.trim()}
-                onClick={() => alert(`SatQuery AI Pipeline Ready! Query: "${query}"`)}
+                disabled={!query.trim() || analysisLoading || (isChangeDetection && (!t1File || !t2File))}
+                onClick={handlePipelineRun}
                 className="px-6 py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center space-x-2"
               >
-                <span>Run Pipeline</span>
-                <ArrowRight className="h-4 w-4" />
+                {analysisLoading ? <Activity className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                <span>{analysisLoading ? 'Processing...' : 'Run Pipeline'}</span>
               </button>
             </div>
           </div>
+
+          {isChangeDetection && (
+            <div className="space-y-4 rounded-xl border border-emerald-500/20 bg-emerald-950/10 p-4">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Bi-Temporal Image Pair</h3>
+                <p className="text-xs text-slate-400 mt-1">Upload the earlier image first, followed by the later image.</p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[
+                  { label: 'T1 — Earlier Image', file: t1File, setter: setT1File },
+                  { label: 'T2 — Later Image', file: t2File, setter: setT2File },
+                ].map(({ label, file, setter }) => (
+                  <label
+                    key={label}
+                    className={`cursor-pointer rounded-xl border p-4 transition-colors ${file
+                      ? 'border-emerald-400/60 bg-emerald-500/10'
+                      : 'border-slate-700/80 bg-slate-900/60 hover:border-emerald-400/50'}`}
+                  >
+                    <span className="text-xs font-semibold text-slate-200 block">{label}</span>
+                    <span className="text-xs text-slate-400 block mt-2 truncate">
+                      {file ? file.name : 'Choose PNG, JPG, JPEG, or TIFF'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/tiff,.tif,.tiff"
+                      onChange={handleImageSelection(setter)}
+                      className="sr-only"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              {(t1Preview || t2Preview) && (
+                <div className="grid grid-cols-2 gap-3">
+                  {[{ label: 'T1', preview: t1Preview }, { label: 'T2', preview: t2Preview }].map(({ label, preview }) => (
+                    <div key={label} className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+                      <div className="text-[11px] font-semibold text-slate-400 mb-2">{label} preview</div>
+                      {preview ? (
+                        <img src={preview} alt={`${label} selected preview`} className="h-28 w-full object-contain rounded bg-slate-900" />
+                      ) : (
+                        <div className="h-28 flex items-center justify-center rounded bg-slate-900 text-xs text-slate-600">No image selected</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {analysisError && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{analysisError}</span>
+            </div>
+          )}
+
+          {analysisResult && (
+            <div className="space-y-4 rounded-xl border border-cyan-500/20 bg-cyan-950/10 p-4">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Change Detection Result</h3>
+                <p className="text-sm text-slate-300 mt-2">{analysisResult.answer}</p>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {(() => {
+                  const metrics = analysisResult.structured_output?.metrics || analysisResult.evidence?.metrics || {};
+                  return [
+                    ['Confidence', analysisResult.confidence],
+                    ['Changed area', metrics.changed_area_percentage != null ? `${metrics.changed_area_percentage}%` : 'Unavailable'],
+                    ['Changed pixels', metrics.changed_pixels ?? 'Unavailable'],
+                    ['Total pixels', metrics.total_pixels ?? 'Unavailable'],
+                    ['Mean difference', metrics.mean_difference ?? 'Unavailable'],
+                    ['Threshold', metrics.threshold ?? 'Unavailable'],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                      <div className="text-[11px] text-slate-500">{label}</div>
+                      <div className="text-sm font-semibold text-white mt-1">{value}</div>
+                    </div>
+                  ));
+                })()}
+              </div>
+              {(() => {
+                const maskPath = analysisResult.structured_output?.change_mask || analysisResult.evidence?.visualization?.mask_path;
+                if (!maskPath) return null;
+                const isDisplayable = /^(https?:|data:|blob:)/i.test(maskPath);
+                return (
+                  <div className="text-xs text-slate-400">
+                    <span>Generated change mask: </span>
+                    {isDisplayable ? <img src={maskPath} alt="Generated change mask" className="mt-2 max-h-56 rounded border border-slate-800" /> : <span className="text-slate-300 break-all">{maskPath}</span>}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
 
           {/* Architecture Pipeline Steps */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
