@@ -20,5 +20,5 @@ async def test_models_and_tools_list(async_client):
     assert "tools" in data
     tool_names = [t["name"] for t in data["tools"]]
     assert "rsvqa_tool" in tool_names
-    assert "change_detection_tool" in tool_names
+    assert "change_detection" in tool_names or "change_detection_tool" in tool_names
     assert "optical_sar_tool" in tool_names

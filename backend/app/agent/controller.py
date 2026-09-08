@@ -4,103 +4,180 @@ from app.agent.context import AnalysisContext
 from app.agent.trace import ExecutionTrace
 from app.agent.validator import InputValidator
 from app.agent.router import QueryRouter
-from app.agent.registry import tool_registry
+from app.agent.registry import tool_registry, ToolRegistry
 from app.agent.aggregator import EvidenceAggregator
 from app.core.exceptions import ValidationError, ToolExecutionError
 from app.core.logging import logger
 
 
-class Orchestrator:
+class Controller:
     """
-    SatQuery AI Central Orchestrator Agent.
-    Coordinates input validation, workflow routing, tool execution, and evidence aggregation.
+    SatQuery AI Central Agent Controller.
+    Orchestrates the lightweight pipeline:
+    validate -> create context -> route query -> select tool -> execute tool -> aggregate result -> return response.
     """
 
-    def __init__(self):
+    def __init__(self, registry: Optional[ToolRegistry] = None):
         self.validator = InputValidator()
         self.router = QueryRouter()
-        self.registry = tool_registry
+        self.registry = registry or tool_registry
         self.aggregator = EvidenceAggregator()
 
-    async def run(self, query: str, image_paths: List[str], session_id: Optional[str] = None) -> Dict[str, Any]:
-        start_time = time.perf_counter()
-        context = AnalysisContext(
-            query=query,
-            image_paths=image_paths,
-            session_id=session_id or f"sq-{int(time.time()*1000)}"
-        )
-        trace = ExecutionTrace(session_id=context.session_id)
+    async def run(
+        self,
+        query: str,
+        image_paths: Optional[List[str]] = None,
+        request_id: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        configuration: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        pipeline_start = time.perf_counter()
+        req_id = request_id or f"req-{int(time.time() * 1000)}"
+        trace = ExecutionTrace(session_id=req_id)
+        paths = image_paths or []
 
-        # Step 1: Input Validation
-        step1_start = time.perf_counter()
-        is_valid, validation_errors = self.validator.validate(query, image_paths)
-        step1_dur = (time.perf_counter() - step1_start) * 1000.0
+        # 1. Validate
+        step_start = time.perf_counter()
+        is_valid, errors = self.validator.validate(query, paths)
+        step_elapsed = (time.perf_counter() - step_start) * 1000.0
 
         if not is_valid:
             trace.add_step(
-                name="Input Validation",
-                details={"errors": validation_errors},
-                duration_ms=step1_dur,
-                status="FAILED"
+                component="input_validator",
+                status="failed",
+                message=f"Validation failed: {'; '.join(errors)}",
+                metadata={"errors": errors, "query": query, "image_count": len(paths)},
+                elapsed_time_ms=step_elapsed,
             )
-            trace.total_duration_ms = (time.perf_counter() - start_time) * 1000.0
-            raise ValidationError(f"Validation failed: {', '.join(validation_errors)}", {"errors": validation_errors})
+            trace.total_duration_ms = round((time.perf_counter() - pipeline_start) * 1000.0, 2)
+            raise ValidationError(f"Validation failed: {', '.join(errors)}", {"errors": errors})
 
         trace.add_step(
-            name="Input Validation",
-            details={"image_count": len(image_paths), "query_length": len(query)},
-            duration_ms=step1_dur,
-            status="SUCCESS"
+            component="input_validator",
+            status="success",
+            message="Input query and image paths successfully validated",
+            metadata={"query_length": len(query), "image_count": len(paths)},
+            elapsed_time_ms=step_elapsed,
         )
 
-        # Step 2: Query Routing
-        step2_start = time.perf_counter()
-        tool_name, route_conf, rationale = self.router.route(query, image_paths)
-        context.routed_tool_name = tool_name
-        step2_dur = (time.perf_counter() - step2_start) * 1000.0
-
-        trace.add_step(
-            name="Query Routing",
-            details={"selected_tool": tool_name, "route_confidence": route_conf, "rationale": rationale},
-            duration_ms=step2_dur,
-            status="SUCCESS"
+        # 2. Create Context
+        step_start = time.perf_counter()
+        context = AnalysisContext.create(
+            query=query,
+            image_paths=paths,
+            request_id=req_id,
+            metadata=metadata,
+            configuration=configuration,
         )
-
-        # Step 3: Tool Execution
-        tool = self.registry.get(tool_name)
-        if not tool:
-            raise ToolExecutionError(f"Selected tool '{tool_name}' not found in registry.")
-
-        step3_start = time.perf_counter()
-        tool_result = await tool.execute(query=query, image_paths=image_paths)
-        step3_dur = (time.perf_counter() - step3_start) * 1000.0
-
+        step_elapsed = (time.perf_counter() - step_start) * 1000.0
         trace.add_step(
-            name=f"Specialist Tool Execution ({tool.name})",
-            details={
-                "tool_name": tool.name,
-                "status": tool_result.status,
-                "confidence": tool_result.confidence
+            component="context_builder",
+            status="success",
+            message="AnalysisContext initialized with geospatial metadata and modality detection",
+            metadata={
+                "request_id": context.request_id,
+                "modalities": context.modalities,
+                "temporal_pair": context.temporal_pair,
+                "cross_modal_pair": context.cross_modal_pair,
             },
-            duration_ms=step3_dur,
-            status=tool_result.status
+            elapsed_time_ms=step_elapsed,
         )
 
-        # Step 4: Evidence Aggregation
-        step4_start = time.perf_counter()
-        trace.total_duration_ms = (time.perf_counter() - start_time) * 1000.0
-        response_payload = self.aggregator.aggregate(context, tool_result, trace)
-        step4_dur = (time.perf_counter() - step4_start) * 1000.0
+        # 3. Route Query
+        step_start = time.perf_counter()
+        routing_decision = self.router.route(context)
+        step_elapsed = (time.perf_counter() - step_start) * 1000.0
+        trace.add_step(
+            component="query_router",
+            status="success",
+            message=f"Query classified as {routing_decision.task}",
+            metadata={
+                "task": routing_decision.task,
+                "confidence": routing_decision.confidence,
+                "reason": routing_decision.reason,
+                "selected_tools": routing_decision.selected_tools,
+            },
+            elapsed_time_ms=step_elapsed,
+        )
+
+        # 4. Select Tool
+        step_start = time.perf_counter()
+        tool = self.registry.get(routing_decision.task)
+        step_elapsed = (time.perf_counter() - step_start) * 1000.0
+
+        if not tool:
+            trace.add_step(
+                component="tool_registry",
+                status="failed",
+                message=f"No specialist tool registered for task '{routing_decision.task}'",
+                metadata={"task": routing_decision.task},
+                elapsed_time_ms=step_elapsed,
+            )
+            trace.total_duration_ms = round((time.perf_counter() - pipeline_start) * 1000.0, 2)
+            raise ToolExecutionError(f"No tool registered for task '{routing_decision.task}'")
 
         trace.add_step(
-            name="Evidence Aggregation",
-            details={"artifacts_count": len(tool_result.evidence.get("visual_artifacts", []))},
-            duration_ms=step4_dur,
-            status="SUCCESS"
+            component="tool_registry",
+            status="success",
+            message=f"Selected tool '{tool.name}' for task '{routing_decision.task}'",
+            metadata={"tool_name": tool.name, "supported_tasks": tool.supported_tasks},
+            elapsed_time_ms=step_elapsed,
         )
 
+        # 5. Execute Tool
+        step_start = time.perf_counter()
+        try:
+            tool_result = await tool.run(context)
+            step_elapsed = (time.perf_counter() - step_start) * 1000.0
+            trace.add_step(
+                component="tool_execution",
+                status="success",
+                message=f"Specialist tool '{tool.name}' executed successfully",
+                metadata={
+                    "tool": tool.name,
+                    "confidence": tool_result.confidence,
+                    "status": tool_result.status,
+                    "models": tool_result.models,
+                },
+                elapsed_time_ms=step_elapsed,
+            )
+        except Exception as e:
+            step_elapsed = (time.perf_counter() - step_start) * 1000.0
+            trace.add_step(
+                component="tool_execution",
+                status="failed",
+                message=f"Execution error in tool '{tool.name}': {str(e)}",
+                metadata={"tool": tool.name, "error": str(e)},
+                elapsed_time_ms=step_elapsed,
+            )
+            trace.total_duration_ms = round((time.perf_counter() - pipeline_start) * 1000.0, 2)
+            raise ToolExecutionError(f"Specialist tool '{tool.name}' failed: {str(e)}")
+
+        # 6. Aggregate Result
+        step_start = time.perf_counter()
+        trace.total_duration_ms = round((time.perf_counter() - pipeline_start) * 1000.0, 2)
+        response_payload = self.aggregator.aggregate(
+            context=context,
+            tool_result=tool_result,
+            routing_decision=routing_decision,
+            trace=trace,
+        )
+        step_elapsed = (time.perf_counter() - step_start) * 1000.0
+        trace.add_step(
+            component="evidence_aggregator",
+            status="success",
+            message="Synthesized grounded answer, metrics, and execution trace into final payload",
+            metadata={"total_steps": len(trace.steps)},
+            elapsed_time_ms=step_elapsed,
+        )
+
+        # Update final trace in payload
         response_payload["execution_trace"] = trace.model_dump()
         return response_payload
 
 
-orchestrator = Orchestrator()
+# Aliases and singleton
+AgentController = Controller
+Orchestrator = Controller
+controller = Controller()
+orchestrator = controller

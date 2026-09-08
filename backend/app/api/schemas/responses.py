@@ -17,17 +17,21 @@ class ValidateResponse(BaseModel):
 
 class ModelInfoResponse(BaseModel):
     models: Dict[str, Any]
-    tools: List[Dict[str, str]]
+    tools: List[Dict[str, Any]]
 
 
 class AnalyzeResponse(BaseModel):
+    request_id: Optional[str] = None
     session_id: str
     query: str
-    routed_tool: Optional[str]
+    task: Optional[str] = None
+    routed_tool: Optional[str] = None
+    routing_decision: Optional[Dict[str, Any]] = None
     answer: str
     confidence: float
-    evidence: Dict[str, Any]
-    execution_trace: Dict[str, Any]
+    evidence: Dict[str, Any] = Field(default_factory=dict)
+    structured_output: Dict[str, Any] = Field(default_factory=dict)
+    execution_trace: Dict[str, Any] = Field(default_factory=dict)
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 

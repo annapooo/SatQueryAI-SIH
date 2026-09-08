@@ -1,37 +1,50 @@
 import time
 from typing import List
-from app.tools.base import BaseSpecialistTool, ToolResult
+from app.tools.base import BaseTool, ToolResult
+from app.agent.context import AnalysisContext
 from app.tools.vqa.model_adapter import VQAModelAdapter
 from app.tools.common.evidence import format_evidence
 
 
-class VQATool(BaseSpecialistTool):
+class VQATool(BaseTool):
     name: str = "rsvqa_tool"
     description: str = "Specialist tool for visual question answering on single remote sensing optical imagery."
-    required_images: int = 1
+    supported_tasks: List[str] = ["vqa"]
 
     def __init__(self):
         self.adapter = VQAModelAdapter()
 
-    async def execute(self, query: str, image_paths: List[str], **kwargs) -> ToolResult:
+    def can_handle(self, context: AnalysisContext) -> bool:
+        return context.image_count >= 1
+
+    async def run(self, context: AnalysisContext) -> ToolResult:
         start = time.perf_counter()
-        image_path = image_paths[0] if image_paths else ""
+        img_path = context.image_paths[0] if context.image_paths else ""
         
-        result = self.adapter.predict(query=query, image_path=image_path)
+        result = self.adapter.predict(query=context.query, image_path=img_path)
         elapsed_ms = (time.perf_counter() - start) * 1000.0
 
         evidence = format_evidence(
-            visual_artifacts=[image_path],
+            visual_artifacts=[img_path] if img_path else [],
             key_observations=result.get("observations", []),
-            metrics={"confidence_score": result.get("confidence", 0.90)}
+            metrics={"confidence_score": result.get("confidence", 0.90)},
         )
 
         return ToolResult(
-            tool_name=self.name,
-            status="SUCCESS",
+            tool=self.name,
+            status="success",
             answer=result.get("answer", ""),
             confidence=result.get("confidence", 0.90),
             evidence=evidence,
-            metadata={"image_count": len(image_paths), "input_path": image_path},
-            execution_time_ms=round(elapsed_ms, 2)
+            structured_output={
+                "task": "vqa",
+                "observations": result.get("observations", []),
+                "elapsed_ms": round(elapsed_ms, 2)
+            },
+            metadata={
+                "image_count": context.image_count,
+                "input_path": img_path,
+                "modalities": context.modalities,
+            },
+            models=["rsvqa-base-v1"]
         )

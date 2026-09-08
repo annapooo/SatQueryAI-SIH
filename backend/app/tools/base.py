@@ -1,26 +1,37 @@
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from app.agent.context import AnalysisContext
 
 
 class ToolResult(BaseModel):
-    tool_name: str
-    status: str
+    """Standardized result returned by all specialist tools."""
+    tool: str
+    status: str = "success"  # "success" | "error" | "partial"
     answer: str
-    confidence: float
-    evidence: Dict[str, Any] = {}
-    metadata: Dict[str, Any] = {}
-    execution_time_ms: float = 0.0
+    confidence: float = Field(default=0.85, ge=0.0, le=1.0)
+    evidence: Dict[str, Any] = Field(default_factory=dict)
+    structured_output: Dict[str, Any] = Field(default_factory=dict)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+    models: List[str] = Field(default_factory=list)
 
 
-class BaseSpecialistTool(ABC):
-    """Abstract base class for all specialist tools."""
+class BaseTool(ABC):
+    """Abstract interface for all SatQuery AI specialist tools."""
 
     name: str = "base_tool"
-    description: str = "Base remote-sensing tool"
-    required_images: int = 1
+    description: str = "Abstract base remote sensing tool"
+    supported_tasks: List[str] = []
+
+    def can_handle(self, context: AnalysisContext) -> bool:
+        """Check whether this tool can handle the given analysis context."""
+        return True
 
     @abstractmethod
-    async def execute(self, query: str, image_paths: List[str], **kwargs) -> ToolResult:
-        """Execute tool analysis on the input images with the given natural language query."""
+    async def run(self, context: AnalysisContext) -> ToolResult:
+        """Execute the tool analysis synchronously or asynchronously."""
         pass
+
+
+# Backward compatibility alias
+BaseSpecialistTool = BaseTool

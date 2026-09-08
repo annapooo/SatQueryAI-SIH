@@ -1,0 +1,121 @@
+import pytest
+from pathlib import Path
+from PIL import Image
+
+from app.agent.controller import Controller
+from app.agent.router import QueryRouter
+from app.agent.registry import ToolRegistry
+from app.agent.context import AnalysisContext
+from app.agent.validator import InputValidator
+from app.tools.vqa.tool import VQATool
+from app.tools.change_detection.tool import ChangeDetectionTool
+from app.tools.optical_sar.tool import OpticalSARTool
+from app.core.exceptions import ValidationError, ToolExecutionError
+
+
+@pytest.fixture
+def dummy_images(tmp_path):
+    """Create two sample test images."""
+    img1_path = str(tmp_path / "img_t1.png")
+    img2_path = str(tmp_path / "img_t2.png")
+    Image.new("RGB", (64, 64), color="blue").save(img1_path)
+    Image.new("RGB", (64, 64), color="red").save(img2_path)
+    return img1_path, img2_path
+
+
+@pytest.mark.asyncio
+async def test_acceptance_change_detection(dummy_images):
+    """
+    Acceptance test specified in requirements:
+    query: "What changed between these two dates?"
+    images: 2
+    router: change_analysis
+    registry: change_detection
+    tool: mock change detection
+    response: answer + confidence + trace
+    """
+    img1, img2 = dummy_images
+    controller = Controller()
+
+    query = "What changed between these two dates?"
+    result = await controller.run(query=query, image_paths=[img1, img2])
+
+    assert result is not None
+    assert result["task"] == "change_analysis"
+    assert result["routed_tool"] == "change_detection"
+    assert "answer" in result
+    assert result["confidence"] > 0.8
+    assert "execution_trace" in result
+
+    trace = result["execution_trace"]
+    steps = trace["steps"]
+    assert len(steps) >= 4
+
+    component_names = [s["component"] for s in steps]
+    assert "input_validator" in component_names
+    assert "context_builder" in component_names
+    assert "query_router" in component_names
+    assert "tool_registry" in component_names
+    assert "tool_execution" in component_names
+    assert "evidence_aggregator" in component_names
+
+
+@pytest.mark.asyncio
+async def test_vqa_routing_and_execution(dummy_images):
+    img1, _ = dummy_images
+    controller = Controller()
+
+    query = "How many storage tanks are visible in this port area?"
+    result = await controller.run(query=query, image_paths=[img1])
+
+    assert result["task"] == "vqa"
+    assert result["routed_tool"] == "rsvqa_tool"
+    assert "Detected 14" in result["answer"] or "structures" in result["answer"]
+    assert result["confidence"] >= 0.85
+
+
+@pytest.mark.asyncio
+async def test_optical_sar_routing_and_execution(dummy_images):
+    img1, img2 = dummy_images
+    controller = Controller()
+
+    query = "Perform multisensor radar SAR backscatter and optical analysis"
+    result = await controller.run(query=query, image_paths=[img1, img2])
+
+    assert result["task"] == "optical_sar"
+    assert result["routed_tool"] == "optical_sar_tool"
+    assert "SAR" in result["answer"]
+    assert result["confidence"] >= 0.9
+
+
+def test_tool_registry_mapping():
+    registry = ToolRegistry()
+    assert registry.has("vqa")
+    assert registry.has("change_analysis")
+    assert registry.has("optical_sar")
+
+    tool_cd = registry.get("change_analysis")
+    assert tool_cd is not None
+    assert tool_cd.name == "change_detection"
+
+    tool_vqa = registry.get("vqa")
+    assert tool_vqa is not None
+    assert tool_vqa.name == "rsvqa_tool"
+
+    tool_sar = registry.get("optical_sar")
+    assert tool_sar is not None
+    assert tool_sar.name == "optical_sar_tool"
+
+
+@pytest.mark.asyncio
+async def test_validator_and_errors(dummy_images):
+    img1, _ = dummy_images
+    controller = Controller()
+
+    # Empty query should fail
+    with pytest.raises(ValidationError):
+        await controller.run(query="", image_paths=[img1])
+
+    # Non-existent image should fail
+    with pytest.raises(ValidationError):
+        await controller.run(query="What is here?", image_paths=["/non/existent/image.png"])
