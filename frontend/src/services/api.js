@@ -36,4 +36,15 @@ export const apiService = {
     });
     return response.data;
   },
+
+  analyzeUpload: async (query, files) => {
+    const formData = new FormData();
+    formData.append('query', query);
+    files.forEach((file) => formData.append('files', file));
+
+    const response = await apiClient.post('/analyze/upload', formData, {
+      headers: { 'Content-Type': undefined },
+    });
+    return response.data;
+  },
 };

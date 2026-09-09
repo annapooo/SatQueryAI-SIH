@@ -31,21 +31,33 @@ async def test_acceptance_change_detection(dummy_images):
     images: 2
     router: change_analysis
     registry: change_detection
-    tool: mock change detection
+    tool: classical pixel-difference change detection
     response: answer + confidence + trace
     """
     img1, img2 = dummy_images
     controller = Controller()
 
     query = "What changed between these two dates?"
-    result = await controller.run(query=query, image_paths=[img1, img2])
+    result = await controller.run(
+        query=query,
+        image_paths=[img1, img2],
+        configuration={"output_dir": str(Path(img1).parent / "outputs")},
+    )
 
     assert result is not None
     assert result["task"] == "change_analysis"
     assert result["routed_tool"] == "change_detection"
     assert "answer" in result
-    assert result["confidence"] > 0.8
+    assert 0 <= result["confidence"] <= 1
     assert "execution_trace" in result
+    metrics = result["structured_output"]["metrics"]
+    assert "changed_pixels" in metrics
+    assert "total_pixels" in metrics
+    assert "changed_area_percentage" in metrics
+    assert "mean_difference" in metrics
+    assert "threshold" in metrics
+    assert "mask_shape" in metrics
+    assert result["structured_output"]["change_mask"]
 
     trace = result["execution_trace"]
     steps = trace["steps"]

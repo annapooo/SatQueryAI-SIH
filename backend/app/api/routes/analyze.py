@@ -21,7 +21,7 @@ async def analyze_query(
         result = await agent.run(
             query=request.query,
             image_paths=request.image_paths,
-            session_id=request.session_id
+            request_id=request.session_id
         )
         return AnalyzeResponse(**result)
     except ValidationError as e:

@@ -23,10 +23,21 @@ class ChangeDetectionTool(BaseTool):
         img_t1 = context.image_paths[0] if len(context.image_paths) > 0 else ""
         img_t2 = context.image_paths[1] if len(context.image_paths) > 1 else ""
 
+        configuration = context.configuration or {}
+        if "change_detection_threshold" in configuration:
+            self.detector.threshold = float(configuration["change_detection_threshold"])
+        configured_output_dir = context.output_dir or configuration.get("output_dir")
+        if configured_output_dir:
+            from pathlib import Path
+            self.detector.output_dir = Path(configured_output_dir)
+
         result = self.detector.predict(query=context.query, img_t1=img_t1, img_t2=img_t2)
         elapsed_ms = (time.perf_counter() - start) * 1000.0
 
-        viz_meta = generate_change_mask_metadata(result.get("metrics", {}))
+        viz_meta = generate_change_mask_metadata(
+            result.get("metrics", {}),
+            mask_path=result.get("change_mask"),
+        )
         evidence = format_evidence(
             visual_artifacts=[img_t1, img_t2] if (img_t1 and img_t2) else [],
             metrics=result.get("metrics", {}),
@@ -38,12 +49,13 @@ class ChangeDetectionTool(BaseTool):
             tool=self.name,
             status="success",
             answer=result.get("answer", ""),
-            confidence=result.get("confidence", 0.93),
+            confidence=result["confidence"],
             evidence=evidence,
             structured_output={
                 "task": "change_analysis",
                 "metrics": result.get("metrics", {}),
                 "observations": result.get("observations", []),
+                "change_mask": result.get("change_mask"),
                 "elapsed_ms": round(elapsed_ms, 2)
             },
             metadata={
@@ -51,5 +63,5 @@ class ChangeDetectionTool(BaseTool):
                 "temporal_pair": context.temporal_pair,
                 "acquisition_dates": context.acquisition_dates or [],
             },
-            models=["bitemporal-diff-net-v1"]
+            models=["classical-pixel-difference"]
         )

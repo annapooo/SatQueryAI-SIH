@@ -1,14 +1,18 @@
-from typing import Dict, Any, List
+from typing import Dict, Any, Optional
 
 
-def generate_change_mask_metadata(metrics: Dict[str, Any]) -> Dict[str, Any]:
+def generate_change_mask_metadata(
+    metrics: Dict[str, Any],
+    mask_path: Optional[str] = None,
+) -> Dict[str, Any]:
     """Generate visual overlay metadata for frontend change detection display."""
-    return {
+    metadata = {
         "color_map": {
             "no_change": "#00000000",
-            "vegetation_loss": "#ef4444",
-            "urban_gain": "#3b82f6",
-            "water_variation": "#06b6d4"
+            "changed": "#ef4444",
         },
         "statistics": metrics
     }
+    if mask_path:
+        metadata["mask_path"] = mask_path
+    return metadata
