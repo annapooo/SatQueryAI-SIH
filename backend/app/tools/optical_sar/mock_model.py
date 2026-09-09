@@ -1,132 +1,160 @@
-from typing import Dict, Any
+import os
+import uuid
+from typing import Dict, Any, Optional
+from pathlib import Path
 
+from app.models.base import BaseRemoteSensingModel
 from app.preprocessing.geotiff import GeoTIFFProcessor
+from app.preprocessing.loader import ImageLoader
+from app.core.config import settings
 from app.tools.optical_sar.features import (
     extract_optical_features,
     extract_sar_features,
 )
-from app.tools.optical_sar.fusion import fuse_features
+from app.tools.optical_sar.fusion import (
+    classify_regions_heuristic,
+    fuse_features,
+    generate_fused_overlay,
+)
 
 
-class MockOpticalSARModel:
+class OpticalSARModelAdapter(BaseRemoteSensingModel):
     """
-    Baseline Optical + SAR feature-fusion engine.
-
-    The class name is kept as MockOpticalSARModel so that the
-    existing tool interface does not need to change.
+    Abstract Model Adapter interface for Optical + SAR multimodal analysis models.
+    Allows learned deep-learning models (e.g. cross-modal transformers, diffusion-based fusion)
+    to seamlessly replace baseline heuristic implementations.
     """
 
-    def analyze_fusion(
+    def __init__(self, model_id: str = "optical-sar-baseline-v1", device: str = "cpu"):
+        super().__init__(model_id, device)
+        self.is_loaded = True
+
+    def load(self) -> None:
+        self.is_loaded = True
+
+    def predict(
         self,
         query: str,
         optical_path: str,
         sar_path: str,
+        output_dir: Optional[str] = None,
     ) -> Dict[str, Any]:
+        """Perform cross-modal prediction."""
+        raise NotImplementedError("Subclasses must implement predict()")
 
-        if not optical_path or not sar_path:
-            return {
-                "answer": "Both Optical and SAR images are required.",
-                "confidence": 0.0,
-                "fusion_metrics": {},
-                "observations": [],
-            }
+
+class BaselineHeuristicOpticalSARModel(OpticalSARModelAdapter):
+    """
+    Production baseline multimodal analysis engine executing:
+      1. Calibrated Optical spectral index extraction (NDVI, NDWI, NDBI).
+      2. Polarimetric SAR backscatter & texture extraction.
+      3. Rule-based heuristic spatial fusion & land-cover indicator mapping.
+      4. False-color classification composite artifact rendering.
+    """
+
+    def _load_raster(self, path_str: str):
+        path = Path(path_str)
+        if not path.exists():
+            raise FileNotFoundError(f"Image not found: {path_str}")
 
         try:
-            # Load Optical image
-            optical_array, optical_meta = (
-                GeoTIFFProcessor.read_geotiff(optical_path)
-            )
+            arr, meta = GeoTIFFProcessor.read_geotiff(path)
+            return arr, meta
+        except Exception:
+            arr, meta = ImageLoader.load(path)
+            return arr, meta
 
-            # Load SAR image
-            sar_array, sar_meta = (
-                GeoTIFFProcessor.read_geotiff(sar_path)
-            )
+    def predict(
+        self,
+        query: str,
+        optical_path: str,
+        sar_path: str,
+        output_dir: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if not optical_path or not sar_path:
+            return {
+                "answer": "Optical + SAR cross-modal analysis requires exactly two images (1 Optical and 1 SAR).",
+                "confidence": 0.0,
+                "status": "error",
+                "measured_features": {},
+                "heuristic_inference": {},
+                "regions": [],
+                "visual_artifacts": [],
+                "observations": ["Missing input image path"],
+            }
 
-            # Extract features
+        out_dir = Path(output_dir) if output_dir else settings.OUTPUT_DIR
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        try:
+            # 1. Load optical and SAR imagery
+            optical_array, optical_meta = self._load_raster(optical_path)
+            sar_array, sar_meta = self._load_raster(sar_path)
+
+            # 2. Extract domain-specific features
             optical_features = extract_optical_features(optical_array)
             sar_features = extract_sar_features(sar_array)
 
-            # Fuse Optical + SAR features
-            fusion_result = fuse_features(
-                optical_features,
-                sar_features,
+            # 3. Spatial heuristic classification
+            classification_results = classify_regions_heuristic(
+                optical_array=optical_array,
+                sar_array=sar_array,
+                optical_features=optical_features,
+                sar_features=sar_features,
             )
 
-            observations = fusion_result.get(
-                "complementary_insights",
-                [],
+            # 4. Generate fused visual artifact
+            overlay_filename = f"fused_overlay_{uuid.uuid4().hex[:8]}.png"
+            overlay_path = str(out_dir / overlay_filename)
+            generate_fused_overlay(
+                optical_array=optical_array,
+                sar_array=sar_array,
+                class_map=classification_results["class_map"],
+                output_path=overlay_path,
             )
 
-            # Build human-readable answer
-            answer_parts = [
-                "Optical + SAR cross-modal analysis completed."
-            ]
-
-            if "vegetation_indicator" in optical_features:
-                vegetation = optical_features["vegetation_indicator"]
-                answer_parts.append(
-                    f"Vegetation indicator: {vegetation:.2f}"
-                )
-
-            if "water_indicator" in optical_features:
-                water = optical_features["water_indicator"]
-                answer_parts.append(
-                    f"Water indicator: {water:.2f}"
-                )
-
-            if "built_up_indicator" in optical_features:
-                built_up = optical_features["built_up_indicator"]
-                answer_parts.append(
-                    f"Built-up indicator: {built_up:.2f}"
-                )
-
-            if "vv" in sar_features:
-                vv_mean = sar_features["vv"]["mean"]
-                answer_parts.append(
-                    f"SAR VV mean backscatter: {vv_mean:.2f}"
-                )
-
-            if "vh" in sar_features:
-                vh_mean = sar_features["vh"]["mean"]
-                answer_parts.append(
-                    f"SAR VH mean backscatter: {vh_mean:.2f}"
-                )
-
-            answer_parts.append(
-                "Optical provides spectral/land-cover context, "
-                "while SAR provides radar-based structural information."
+            # 5. Synthesize feature fusion results
+            fusion_payload = fuse_features(
+                optical_features=optical_features,
+                sar_features=sar_features,
+                classification_results=classification_results,
             )
 
             return {
-                "answer": " ".join(answer_parts),
-                "confidence": 0.85,
+                "status": "success",
+                "answer": fusion_payload["answer"],
+                "confidence": fusion_payload["confidence"],
+                "measured_features": fusion_payload["measured_features"],
+                "heuristic_inference": fusion_payload["heuristic_inference"],
+                "regions": classification_results.get("spatial_sectors", []),
+                "visual_artifacts": [optical_path, sar_path, overlay_path],
+                "observations": fusion_payload["insights"],
                 "fusion_metrics": {
-                    "optical_band_count": optical_features.get(
-                        "band_count",
-                        0,
-                    ),
-                    "sar_band_count": sar_features.get(
-                        "band_count",
-                        0,
-                    ),
-                    "optical_brightness": optical_features.get(
-                        "brightness",
-                        0.0,
-                    ),
+                    "optical_channels": optical_features.get("channel_count", 0),
+                    "sar_channels": sar_features.get("channel_count", 0),
                     "optical_crs": optical_meta.get("crs"),
                     "sar_crs": sar_meta.get("crs"),
-                    "fusion_completed": True,
+                    "region_statistics": classification_results.get("region_statistics", {}),
                 },
-                "observations": observations,
-                "optical_features": optical_features,
-                "sar_features": sar_features,
-                "fusion": fusion_result,
             }
 
         except Exception as exc:
             return {
-                "answer": f"Optical + SAR analysis failed: {exc}",
+                "status": "error",
+                "answer": f"Optical + SAR analysis failed during execution: {str(exc)}",
                 "confidence": 0.0,
+                "measured_features": {},
+                "heuristic_inference": {},
+                "regions": [],
+                "visual_artifacts": [p for p in [optical_path, sar_path] if p and Path(p).exists()],
+                "observations": [f"Execution error: {str(exc)}"],
                 "fusion_metrics": {},
-                "observations": [],
             }
+
+    # Backward compatibility method
+    def analyze_fusion(self, query: str, optical_path: str, sar_path: str, output_dir: Optional[str] = None) -> Dict[str, Any]:
+        return self.predict(query=query, optical_path=optical_path, sar_path=sar_path, output_dir=output_dir)
+
+
+# Default alias
+MockOpticalSARModel = BaselineHeuristicOpticalSARModel

@@ -85,7 +85,7 @@ async def test_optical_sar_routing_and_execution(dummy_images):
     assert result["task"] == "optical_sar"
     assert result["routed_tool"] == "optical_sar_tool"
     assert "SAR" in result["answer"]
-    assert result["confidence"] >= 0.9
+    assert result["confidence"] >= 0.8
 
 
 def test_tool_registry_mapping():

@@ -28,11 +28,12 @@ class Controller:
         query: str,
         image_paths: Optional[List[str]] = None,
         request_id: Optional[str] = None,
+        session_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
         configuration: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         pipeline_start = time.perf_counter()
-        req_id = request_id or f"req-{int(time.time() * 1000)}"
+        req_id = request_id or session_id or f"req-{int(time.time() * 1000)}"
         trace = ExecutionTrace(session_id=req_id)
         paths = image_paths or []
 

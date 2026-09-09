@@ -46,6 +46,9 @@ class QueryRouter:
         "radar",
         "multisensor",
         "both sensors",
+        "cross-modal",
+        "backscatter",
+        "polarization",
     ]
 
     @classmethod
@@ -53,8 +56,20 @@ class QueryRouter:
         query_lower = context.query.lower()
         num_images = context.image_count
 
-        # Rule 1: Two images with temporal change-related keywords (Change analysis takes priority)
-        if num_images == 2 and any(kw in query_lower for kw in cls.CHANGE_KEYWORDS):
+        # Rule 1: Two images with explicit Optical + SAR / Radar keywords
+        has_optical_sar_kw = any(kw in query_lower for kw in cls.OPTICAL_SAR_KEYWORDS)
+        has_change_kw = any(kw in query_lower for kw in cls.CHANGE_KEYWORDS)
+
+        if num_images == 2 and has_optical_sar_kw and not has_change_kw:
+            return RoutingDecision(
+                task="optical_sar",
+                confidence=0.95,
+                reason="Query requests multimodal Optical and SAR fusion analysis on 2 sensor images.",
+                selected_tools=cls.SUPPORTED_TASKS["optical_sar"],
+            )
+
+        # Rule 2: Two images with temporal change-related keywords (Change analysis priority for temporal change queries)
+        if num_images == 2 and has_change_kw:
             return RoutingDecision(
                 task="change_analysis",
                 confidence=0.96,
@@ -62,16 +77,16 @@ class QueryRouter:
                 selected_tools=cls.SUPPORTED_TASKS["change_analysis"],
             )
 
-        # Rule 2: Two images with Optical + SAR / Radar keywords
-        if num_images == 2 and any(kw in query_lower for kw in cls.OPTICAL_SAR_KEYWORDS):
+        # Rule 3: Two images with Optical/SAR keywords even if general words present
+        if num_images == 2 and has_optical_sar_kw:
             return RoutingDecision(
                 task="optical_sar",
-                confidence=0.94,
-                reason="Query requests multimodal Optical and SAR fusion analysis on 2 sensor images.",
+                confidence=0.92,
+                reason="Query specifies Optical/SAR sensor analysis on image pair.",
                 selected_tools=cls.SUPPORTED_TASKS["optical_sar"],
             )
 
-        # Rule 3: Single image visual question answering (VQA)
+        # Rule 4: Single image visual question answering (VQA)
         if num_images == 1:
             return RoutingDecision(
                 task="vqa",
