@@ -64,7 +64,10 @@ class AnalysisContext(BaseModel):
 
         # Pair flag heuristics
         is_temporal = count == 2 and any(k in query.lower() for k in ["change", "before", "after", "date", "temporal", "difference", "year", "month"])
-        is_cross_modal = count == 2 and any(k in query.lower() for k in ["sar", "radar", "optical", "multisensor", "fusion"])
+        is_cross_modal = count == 2 and (
+            any(k in query.lower() for k in ["sar", "radar", "optical", "multisensor", "fusion", "vegetation", "water", "built-up", "built up", "land cover", "spectral", "ndvi", "ndwi", "ndbi"])
+            or ("SAR_OR_GRAYSCALE" in detected_modalities and any(m in ["OPTICAL_RGB", "MULTISPECTRAL"] for m in detected_modalities))
+        )
 
         meta = metadata or {}
         if "acquisition_dates" in meta and isinstance(meta["acquisition_dates"], list):

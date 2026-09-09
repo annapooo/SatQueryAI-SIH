@@ -49,6 +49,8 @@ backend/data/uploads/*
 !backend/data/uploads/.gitkeep
 backend/data/outputs/*
 !backend/data/outputs/.gitkeep
+backend/data/bigearthnet/
+
 
 # IDEs & OS
 .vscode/

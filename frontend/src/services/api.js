@@ -47,4 +47,14 @@ export const apiService = {
     });
     return response.data;
   },
+
+  getBigEarthNetStatus: async () => {
+    const response = await apiClient.get('/datasets/bigearthnet/status');
+    return response.data;
+  },
+
+  getBigEarthNetInfo: async () => {
+    const response = await apiClient.get('/datasets/bigearthnet/info');
+    return response.data;
+  },
 };

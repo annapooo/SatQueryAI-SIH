@@ -47,8 +47,22 @@ class QueryRouter:
         "multisensor",
         "both sensors",
         "cross-modal",
+        "cross modal",
         "backscatter",
         "polarization",
+        "fusion",
+        "vegetation",
+        "water",
+        "built-up",
+        "built up",
+        "land cover",
+        "land-cover",
+        "spectral",
+        "indices",
+        "ndvi",
+        "ndwi",
+        "ndbi",
+        "sentinel",
     ]
 
     @classmethod
@@ -56,11 +70,21 @@ class QueryRouter:
         query_lower = context.query.lower()
         num_images = context.image_count
 
-        # Rule 1: Two images with explicit Optical + SAR / Radar keywords
+        # Explicit metadata task specification
+        explicit_task = context.metadata.get("task")
+        if explicit_task in cls.SUPPORTED_TASKS:
+            return RoutingDecision(
+                task=explicit_task,
+                confidence=1.0,
+                reason=f"Explicit task requested via metadata: '{explicit_task}'",
+                selected_tools=cls.SUPPORTED_TASKS[explicit_task],
+            )
+
+        # Rule 1: Two images with explicit Optical + SAR / Radar / Fusion keywords or cross-modal pair detection
         has_optical_sar_kw = any(kw in query_lower for kw in cls.OPTICAL_SAR_KEYWORDS)
         has_change_kw = any(kw in query_lower for kw in cls.CHANGE_KEYWORDS)
 
-        if num_images == 2 and has_optical_sar_kw and not has_change_kw:
+        if num_images == 2 and (has_optical_sar_kw or context.cross_modal_pair) and not has_change_kw:
             return RoutingDecision(
                 task="optical_sar",
                 confidence=0.95,
@@ -78,7 +102,7 @@ class QueryRouter:
             )
 
         # Rule 3: Two images with Optical/SAR keywords even if general words present
-        if num_images == 2 and has_optical_sar_kw:
+        if num_images == 2 and (has_optical_sar_kw or context.cross_modal_pair):
             return RoutingDecision(
                 task="optical_sar",
                 confidence=0.92,
