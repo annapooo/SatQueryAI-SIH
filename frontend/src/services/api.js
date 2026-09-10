@@ -4,7 +4,7 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 30000,
+  timeout: 120000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -33,6 +33,8 @@ export const apiService = {
     const response = await apiClient.post('/analyze', {
       query,
       image_paths: imagePaths,
+    }, {
+      timeout: 120000,
     });
     return response.data;
   },
@@ -44,6 +46,7 @@ export const apiService = {
 
     const response = await apiClient.post('/analyze/upload', formData, {
       headers: { 'Content-Type': undefined },
+      timeout: 120000,
     });
     return response.data;
   },
@@ -55,6 +58,11 @@ export const apiService = {
 
   getBigEarthNetInfo: async () => {
     const response = await apiClient.get('/datasets/bigearthnet/info');
+    return response.data;
+  },
+
+  getVQAStatus: async () => {
+    const response = await apiClient.get('/models/vqa/status');
     return response.data;
   },
 };

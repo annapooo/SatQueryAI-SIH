@@ -1,9 +1,46 @@
 from typing import Dict, Optional, List, Any
-from app.tools.base import BaseTool
+from app.tools.base import BaseTool, ToolResult
 from app.tools.vqa.tool import VQATool
 from app.tools.change_detection.tool import ChangeDetectionTool
 from app.tools.optical_sar.tool import OpticalSARTool
+from app.agent.context import AnalysisContext
 from app.core.logging import logger
+
+
+class UnsupportedCapabilityTool(BaseTool):
+    """Placeholder tool that gracefully explains when a requested capability is not yet implemented."""
+
+    name: str = "unsupported_capability_tool"
+    description: str = "Gracefully handles reserved remote sensing capabilities that are not yet active."
+    supported_tasks: List[str] = ["captioning", "captioning_tool", "grounding", "grounding_tool"]
+
+    async def run(self, context: Optional[AnalysisContext] = None, **kwargs) -> ToolResult:
+        task = "The requested"
+        if context and context.query:
+            q_lower = context.query.lower()
+            if any(w in q_lower for w in ["describe", "caption", "description", "summarize"]):
+                task = "Scene Captioning"
+            elif any(w in q_lower for w in ["grounding", "localize", "bounding box"]):
+                task = "Visual Grounding"
+
+        msg = (
+            f"{task} capability is reserved and not yet active in this SatQuery AI MVP demo. "
+            "Active capabilities include Remote-Sensing VQA (SmolVLM), Optical + SAR Multimodal Fusion, and Bi-Temporal Change Detection."
+        )
+        return ToolResult(
+            tool=self.name,
+            status="unsupported",
+            answer=msg,
+            confidence=None,
+            evidence={"notice": [msg]},
+            structured_output={
+                "status": "unsupported",
+                "message": msg,
+                "active_capabilities": ["vqa", "optical_sar", "change_analysis"],
+            },
+            metadata={"status": "unsupported", "capability": task},
+            models=[],
+        )
 
 
 class ToolRegistry:
@@ -21,6 +58,7 @@ class ToolRegistry:
         self.register(VQATool())
         self.register(ChangeDetectionTool())
         self.register(OpticalSARTool())
+        self.register(UnsupportedCapabilityTool())
 
     def register(self, tool: BaseTool) -> None:
         """Register a specialist tool and map its supported tasks."""

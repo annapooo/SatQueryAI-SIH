@@ -44,6 +44,28 @@ class ModelRegistry:
             },
         )
 
+        # Register active VQA model
+        try:
+            from app.tools.vqa.factory import get_vqa_model, get_vqa_status
+            vqa_status = get_vqa_status()
+            vqa_instance = get_vqa_model()
+            self.register(
+                model_id="vqa_model",
+                model_instance=vqa_instance,
+                metadata={
+                    "name": vqa_status["model_name"],
+                    "type": "vision_language_model",
+                    "backend": vqa_status.get("backend", "smolvlm"),
+                    "mode": vqa_status["mode"],
+                    "target_model": vqa_status["target_model"],
+                    "device": vqa_status["device"],
+                    "dtype": vqa_status["dtype"],
+                    "status": vqa_status["status"],
+                },
+            )
+        except Exception as exc:
+            logger.warning(f"Could not register VQA model in ModelRegistry: {exc}")
+
     def register(
         self,
         model_id: str,
@@ -67,9 +89,9 @@ class ModelRegistry:
         for k, v in self._models.items():
             meta = self._model_metadata.get(k, {})
             result[k] = {
-                "model_id": v.model_id,
-                "device": v.device,
-                "is_loaded": v.is_loaded,
+                "model_id": getattr(v, "model_id", k),
+                "device": getattr(v, "device", "cpu"),
+                "is_loaded": getattr(v, "is_loaded", False),
                 **meta,
             }
         return result

@@ -9,7 +9,7 @@ class ToolResult(BaseModel):
     tool: str
     status: str = "success"  # "success" | "error" | "partial"
     answer: str
-    confidence: float = Field(default=0.85, ge=0.0, le=1.0)
+    confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     evidence: Dict[str, Any] = Field(default_factory=dict)
     structured_output: Dict[str, Any] = Field(default_factory=dict)
     metadata: Dict[str, Any] = Field(default_factory=dict)

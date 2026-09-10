@@ -29,6 +29,23 @@ class QueryRouter:
         "grounding": ["grounding_tool"],
     }
 
+    CAPTIONING_KEYWORDS = [
+        "describe",
+        "description",
+        "caption",
+        "scene description",
+        "summarize image",
+        "summary of image",
+    ]
+
+    GROUNDING_KEYWORDS = [
+        "localize",
+        "grounding",
+        "bounding box",
+        "bbox",
+        "detect and locate",
+    ]
+
     CHANGE_KEYWORDS = [
         "change",
         "changed",
@@ -38,6 +55,13 @@ class QueryRouter:
         "decrease",
         "difference",
         "temporal",
+        "dates",
+        "two dates",
+        "between these images",
+        "has the land cover changed",
+        "urbanization",
+        "newly constructed",
+        "timeline",
     ]
 
     OPTICAL_SAR_KEYWORDS = [
@@ -46,92 +70,114 @@ class QueryRouter:
         "radar",
         "multisensor",
         "both sensors",
+        "both images",
         "cross-modal",
         "cross modal",
         "backscatter",
         "polarization",
         "fusion",
-        "vegetation",
-        "water",
-        "built-up",
-        "built up",
-        "land cover",
-        "land-cover",
-        "spectral",
-        "indices",
+        "vegetation, water and built-up",
+        "vegetation, water",
+        "spectral and radar",
+        "sentinel-1",
+        "sentinel-2",
+        "s1",
+        "s2",
         "ndvi",
         "ndwi",
         "ndbi",
-        "sentinel",
     ]
 
     @classmethod
     def route(cls, context: AnalysisContext) -> RoutingDecision:
-        query_lower = context.query.lower()
+        query_lower = context.query.lower().strip()
         num_images = context.image_count
 
-        # Explicit metadata task specification
-        explicit_task = context.metadata.get("task")
-        if explicit_task in cls.SUPPORTED_TASKS:
-            return RoutingDecision(
-                task=explicit_task,
-                confidence=1.0,
-                reason=f"Explicit task requested via metadata: '{explicit_task}'",
-                selected_tools=cls.SUPPORTED_TASKS[explicit_task],
-            )
+        # 0. Explicit manual override via metadata (if specified and not 'auto')
+        explicit_task = context.metadata.get("task") or context.metadata.get("mode")
+        if explicit_task and explicit_task != "auto":
+            if explicit_task in cls.SUPPORTED_TASKS:
+                return RoutingDecision(
+                    task=explicit_task,
+                    confidence=1.0,
+                    reason=f"Manual capability override requested: '{explicit_task}'",
+                    selected_tools=cls.SUPPORTED_TASKS[explicit_task],
+                )
+            if explicit_task in cls.RESERVED_TASKS:
+                return RoutingDecision(
+                    task=explicit_task,
+                    confidence=1.0,
+                    reason=f"Manual capability override requested: '{explicit_task}'",
+                    selected_tools=cls.RESERVED_TASKS[explicit_task],
+                )
 
-        # Rule 1: Two images with explicit Optical + SAR / Radar / Fusion keywords or cross-modal pair detection
-        has_optical_sar_kw = any(kw in query_lower for kw in cls.OPTICAL_SAR_KEYWORDS)
-        has_change_kw = any(kw in query_lower for kw in cls.CHANGE_KEYWORDS)
-
-        if num_images == 2 and (has_optical_sar_kw or context.cross_modal_pair) and not has_change_kw:
+        # 1. Captioning / scene description intent
+        if any(kw in query_lower for kw in cls.CAPTIONING_KEYWORDS):
             return RoutingDecision(
-                task="optical_sar",
+                task="captioning",
                 confidence=0.95,
-                reason="Query requests multimodal Optical and SAR fusion analysis on 2 sensor images.",
-                selected_tools=cls.SUPPORTED_TASKS["optical_sar"],
+                reason="Scene captioning requested from natural-language query.",
+                selected_tools=cls.RESERVED_TASKS["captioning"],
             )
 
-        # Rule 2: Two images with temporal change-related keywords (Change analysis priority for temporal change queries)
-        if num_images == 2 and has_change_kw:
+        # 2. Visual grounding / object localization intent
+        if any(kw in query_lower for kw in cls.GROUNDING_KEYWORDS):
+            return RoutingDecision(
+                task="grounding",
+                confidence=0.95,
+                reason="Visual grounding/localization requested from natural-language query.",
+                selected_tools=cls.RESERVED_TASKS["grounding"],
+            )
+
+        # 3. Two images with explicit Change / Temporal language
+        has_change_kw = any(kw in query_lower for kw in cls.CHANGE_KEYWORDS)
+        if num_images >= 2 and has_change_kw:
             return RoutingDecision(
                 task="change_analysis",
                 confidence=0.96,
-                reason="Query contains temporal change keywords with 2 comparison images.",
+                reason="Two temporal comparison images + change analysis query.",
                 selected_tools=cls.SUPPORTED_TASKS["change_analysis"],
             )
 
-        # Rule 3: Two images with Optical/SAR keywords even if general words present
-        if num_images == 2 and (has_optical_sar_kw or context.cross_modal_pair):
+        # 4. Optical + SAR / Complementary sensor query (2 images with sensor keywords or cross-modal pair)
+        has_optical_sar_kw = any(kw in query_lower for kw in cls.OPTICAL_SAR_KEYWORDS)
+        if (num_images >= 2 and (has_optical_sar_kw or context.cross_modal_pair)) or ("sar" in query_lower and "optical" in query_lower):
             return RoutingDecision(
                 task="optical_sar",
-                confidence=0.92,
-                reason="Query specifies Optical/SAR sensor analysis on image pair.",
+                confidence=0.95,
+                reason="Complementary optical/SAR analysis requested on multimodal image pair.",
                 selected_tools=cls.SUPPORTED_TASKS["optical_sar"],
             )
 
-        # Rule 4: Single image visual question answering (VQA)
+        # 5. Single image visual question answering (VQA)
         if num_images == 1:
             return RoutingDecision(
                 task="vqa",
                 confidence=0.95,
-                reason="Single satellite image with a visual query.",
+                reason="Single satellite image + visual question.",
                 selected_tools=cls.SUPPORTED_TASKS["vqa"],
             )
 
-        # Fallback for 2 images if no specific keywords matched: default to change_analysis
-        if num_images == 2:
+        # 6. Fallback for 2 images
+        if num_images >= 2:
+            if any(w in query_lower for kw in ["compare", "difference", "between", "versus", "vs"] for w in [kw]):
+                return RoutingDecision(
+                    task="change_analysis",
+                    confidence=0.85,
+                    reason="Comparative query with image pair; routed to change analysis.",
+                    selected_tools=cls.SUPPORTED_TASKS["change_analysis"],
+                )
             return RoutingDecision(
-                task="change_analysis",
+                task="optical_sar",
                 confidence=0.80,
-                reason="Bi-temporal pair provided without explicit keywords; defaulting to change analysis workflow.",
-                selected_tools=cls.SUPPORTED_TASKS["change_analysis"],
+                reason="Two images provided without temporal markers; routed to multimodal fusion analysis.",
+                selected_tools=cls.SUPPORTED_TASKS["optical_sar"],
             )
 
-        # Fallback for general queries
+        # 7. Fallback for general queries
         return RoutingDecision(
             task="vqa",
             confidence=0.70,
-            reason="Defaulting to remote sensing visual question answering.",
+            reason="Single visual query; routed to Remote-Sensing VQA.",
             selected_tools=cls.SUPPORTED_TASKS["vqa"],
         )

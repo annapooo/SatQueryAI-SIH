@@ -73,7 +73,14 @@ async def test_acceptance_change_detection(dummy_images):
 
 
 @pytest.mark.asyncio
-async def test_vqa_routing_and_execution(dummy_images):
+async def test_vqa_routing_and_execution(dummy_images, monkeypatch):
+    monkeypatch.setenv("MOCK_MODE", "true")
+    from app.tools.vqa.factory import get_vqa_model
+    get_vqa_model(force_reload=True)
+    from app.agent.registry import tool_registry
+    from app.tools.vqa.tool import VQATool
+    tool_registry.register(VQATool())
+
     img1, _ = dummy_images
     controller = Controller()
 
@@ -131,3 +138,96 @@ async def test_validator_and_errors(dummy_images):
     # Non-existent image should fail
     with pytest.raises(ValidationError):
         await controller.run(query="What is here?", image_paths=["/non/existent/image.png"])
+
+
+@pytest.mark.asyncio
+async def test_auto_routing_vqa_single_image(dummy_images, monkeypatch):
+    monkeypatch.setenv("MOCK_MODE", "true")
+    from app.tools.vqa.factory import get_vqa_model
+    get_vqa_model(force_reload=True)
+
+    img1, _ = dummy_images
+    controller = Controller()
+
+    # Case 1: "Is there water?"
+    res1 = await controller.run(query="Is there water present in this area?", image_paths=[img1])
+    assert res1["task"] == "vqa"
+    assert res1["routed_tool"] == "rsvqa_tool"
+    assert "agent_decision" in res1
+    assert res1["agent_decision"]["detected_intent"] == "Visual Question Answering"
+    assert res1["agent_decision"]["inputs"] == "1 image"
+    assert res1["agent_decision"]["selected_tool"] == "RSVQA Tool"
+
+    # Case 2: "What type of land cover is visible?"
+    res2 = await controller.run(query="What type of land cover is visible in this image?", image_paths=[img1])
+    assert res2["task"] == "vqa"
+    assert res2["routed_tool"] == "rsvqa_tool"
+    assert res2["agent_decision"]["detected_intent"] == "Visual Question Answering"
+
+
+@pytest.mark.asyncio
+async def test_auto_routing_change_detection_two_images(dummy_images):
+    img1, img2 = dummy_images
+    controller = Controller()
+
+    # Case 1: "What changed between these images?"
+    res1 = await controller.run(
+        query="What changed between these images?",
+        image_paths=[img1, img2],
+        configuration={"output_dir": str(Path(img1).parent / "outputs")},
+    )
+    assert res1["task"] == "change_analysis"
+    assert res1["routed_tool"] == "change_detection"
+    assert res1["agent_decision"]["detected_intent"] == "Bi-Temporal Change Detection"
+    assert "Temporal Pair" in res1["agent_decision"]["inputs"]
+    assert res1["agent_decision"]["selected_tool"] == "Change Detection Tool"
+
+    # Case 2: "Compare these two dates"
+    res2 = await controller.run(
+        query="Compare these two dates",
+        image_paths=[img1, img2],
+        configuration={"output_dir": str(Path(img1).parent / "outputs")},
+    )
+    assert res2["task"] == "change_analysis"
+    assert res2["routed_tool"] == "change_detection"
+
+
+@pytest.mark.asyncio
+async def test_auto_routing_optical_sar(dummy_images):
+    img1, img2 = dummy_images
+    controller = Controller()
+
+    # Case 1: "Analyze vegetation using optical and SAR"
+    res1 = await controller.run(
+        query="Analyze vegetation using optical and SAR",
+        image_paths=[img1, img2],
+    )
+    assert res1["task"] == "optical_sar"
+    assert res1["routed_tool"] == "optical_sar_tool"
+    assert res1["agent_decision"]["detected_intent"] == "Optical + SAR Analysis"
+    assert res1["agent_decision"]["inputs"] == "Optical + SAR"
+    assert res1["agent_decision"]["selected_tool"] == "OpticalSAR Tool"
+
+    # Case 2: "Analyze vegetation, water and built-up regions."
+    res2 = await controller.run(
+        query="Analyze vegetation, water and built-up regions using both images.",
+        image_paths=[img1, img2],
+    )
+    assert res2["task"] == "optical_sar"
+    assert res2["routed_tool"] == "optical_sar_tool"
+
+
+@pytest.mark.asyncio
+async def test_auto_routing_captioning_graceful_response(dummy_images):
+    img1, _ = dummy_images
+    controller = Controller()
+
+    res = await controller.run(
+        query="Describe this image in detail.",
+        image_paths=[img1],
+    )
+    assert res["task"] == "captioning"
+    assert res["routed_tool"] == "unsupported_capability_tool"
+    assert "reserved and not yet active" in res["answer"]
+    assert res["agent_decision"]["detected_intent"] == "Scene Captioning"
+    assert res["agent_decision"]["selected_tool"] == "Unsupported Capability Notice"

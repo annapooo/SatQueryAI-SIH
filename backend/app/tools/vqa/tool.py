@@ -45,7 +45,7 @@ class VQATool(BaseTool):
             err_dict = {
                 "tool": self.name,
                 "status": "error",
-                "answer": None,
+                "answer": "A valid image path and non-empty question are required.",
                 "error": {
                     "code": "VQA_INVALID_INPUT",
                     "message": "A valid image path and non-empty question are required.",
@@ -55,8 +55,8 @@ class VQATool(BaseTool):
                 return ToolResult(
                     tool=self.name,
                     status="error",
-                    answer="",
-                    confidence=0.0,
+                    answer="A valid image path and non-empty question are required.",
+                    confidence=None,
                     structured_output=err_dict,
                     metadata={"error": err_dict["error"]},
                 )
@@ -67,7 +67,7 @@ class VQATool(BaseTool):
             err_dict = {
                 "tool": self.name,
                 "status": "error",
-                "answer": None,
+                "answer": "A valid image path and non-empty question are required.",
                 "error": {
                     "code": "VQA_INVALID_INPUT",
                     "message": "A valid image path and non-empty question are required.",
@@ -77,8 +77,8 @@ class VQATool(BaseTool):
                 return ToolResult(
                     tool=self.name,
                     status="error",
-                    answer="",
-                    confidence=0.0,
+                    answer="A valid image path and non-empty question are required.",
+                    confidence=None,
                     structured_output=err_dict,
                     metadata={"error": err_dict["error"]},
                 )
@@ -92,7 +92,7 @@ class VQATool(BaseTool):
             err_dict = {
                 "tool": self.name,
                 "status": "error",
-                "answer": None,
+                "answer": f"Image file not found or inaccessible at path: '{cleaned_image_path}'.",
                 "error": {
                     "code": "VQA_IMAGE_NOT_FOUND",
                     "message": f"Image file not found or inaccessible at path: '{cleaned_image_path}'.",
@@ -102,8 +102,8 @@ class VQATool(BaseTool):
                 return ToolResult(
                     tool=self.name,
                     status="error",
-                    answer="",
-                    confidence=0.0,
+                    answer=f"Image file not found or inaccessible at path: '{cleaned_image_path}'.",
+                    confidence=None,
                     structured_output=err_dict,
                     metadata={"error": err_dict["error"]},
                 )
@@ -125,7 +125,7 @@ class VQATool(BaseTool):
             err_dict = {
                 "tool": self.name,
                 "status": "error",
-                "answer": None,
+                "answer": f"VQA Execution Failed: {message}",
                 "error": {
                     "code": code,
                     "message": message,
@@ -135,8 +135,8 @@ class VQATool(BaseTool):
                 return ToolResult(
                     tool=self.name,
                     status="error",
-                    answer="",
-                    confidence=0.0,
+                    answer=f"VQA Execution Failed: {message}",
+                    confidence=None,
                     structured_output=err_dict,
                     metadata={"error": err_dict["error"]},
                 )
@@ -146,26 +146,32 @@ class VQATool(BaseTool):
 
         # Extract model outputs
         answer_text = model_response.get("answer", "")
-        confidence = model_response.get("confidence", 0.90)
+        raw_confidence = model_response.get("confidence")
+        confidence = float(raw_confidence) if raw_confidence is not None else None
         evidence = model_response.get("evidence", [])
         model_meta = model_response.get("metadata", {})
 
         metadata = dict(model_meta)
-        metadata.setdefault("confidence_type", "heuristic")
+        mode = metadata.get("mode", "real" if confidence is None else "mock")
+        metadata.setdefault("mode", mode)
+        metadata.setdefault("confidence_type", "not_provided" if confidence is None else "heuristic")
 
-        model_name = metadata.get("model_name") or metadata.get("model") or "unknown_vqa_model"
+        model_name = metadata.get("model_name") or metadata.get("model") or "paligemma-3b-ft-rsvqa"
 
         if context is not None:
             return ToolResult(
                 tool=self.name,
                 status="success",
                 answer=answer_text,
-                confidence=float(confidence) if confidence else 0.90,
+                confidence=confidence,
                 evidence={"key_observations": evidence},
                 structured_output={
                     "question": cleaned_question,
                     "image_path": cleaned_image_path,
                     "answer": answer_text,
+                    "mode": mode,
+                    "model_name": model_name,
+                    "confidence_type": metadata.get("confidence_type"),
                     "elapsed_ms": round(elapsed_ms, 2),
                 },
                 metadata=metadata,
@@ -182,6 +188,9 @@ class VQATool(BaseTool):
                 "question": cleaned_question,
                 "image_path": cleaned_image_path,
                 "answer": answer_text,
+                "mode": mode,
+                "model_name": model_name,
+                "confidence_type": metadata.get("confidence_type"),
                 "elapsed_ms": round(elapsed_ms, 2),
             },
             "metadata": metadata,

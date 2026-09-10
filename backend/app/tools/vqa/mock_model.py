@@ -9,7 +9,9 @@ class MockVQAModel(RemoteSensingVQAModel):
     without requiring GPU, external weights, or API calls.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, model_id: str = "mock_rsvqa_model", device: str = "cpu") -> None:
+        self.model_name = model_id
+        super().__init__(model_id=model_id, device=device)
         self.is_loaded: bool = False
 
     def load(self) -> None:

@@ -1,9 +1,14 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from typing import Any, Dict
+from app.models.base import BaseRemoteSensingModel
 
 
-class RemoteSensingVQAModel(ABC):
+class RemoteSensingVQAModel(BaseRemoteSensingModel):
     """Abstract base class interface for Remote-Sensing VQA models."""
+
+    def __init__(self, model_id: str = "rsvqa_model", device: str = "cpu"):
+        super().__init__(model_id=model_id, device=device)
+        self.is_loaded = False
 
     @abstractmethod
     def load(self) -> None:
@@ -23,8 +28,10 @@ class RemoteSensingVQAModel(ABC):
         """
         pass
 
-    def predict(self, query: str, image_path: str) -> Dict[str, Any]:
-        """Backward-compatible alias for answer method."""
+    def predict(self, *args, **kwargs) -> Dict[str, Any]:
+        """Predict implementation fulfilling BaseRemoteSensingModel contract."""
+        query = kwargs.get("query") or (args[0] if len(args) > 0 else "")
+        image_path = kwargs.get("image_path") or (args[1] if len(args) > 1 else "")
         return self.answer(image_path=image_path, question=query)
 
 
@@ -37,6 +44,10 @@ class VQAModelAdapter(RemoteSensingVQAModel):
 
             engine = get_vqa_model()
         self.engine = engine
+        super().__init__(
+            model_id=getattr(engine, "model_id", "vqa_adapter"),
+            device=getattr(engine, "device", "cpu"),
+        )
         self.is_loaded = getattr(engine, "is_loaded", True)
 
     def load(self) -> None:

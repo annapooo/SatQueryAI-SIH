@@ -27,8 +27,9 @@ class AnalyzeResponse(BaseModel):
     task: Optional[str] = None
     routed_tool: Optional[str] = None
     routing_decision: Optional[Dict[str, Any]] = None
+    agent_decision: Optional[Dict[str, Any]] = None
     answer: str
-    confidence: float
+    confidence: Optional[float] = None
     evidence: Dict[str, Any] = Field(default_factory=dict)
     structured_output: Dict[str, Any] = Field(default_factory=dict)
     execution_trace: Dict[str, Any] = Field(default_factory=dict)
