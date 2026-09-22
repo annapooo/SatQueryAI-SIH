@@ -128,6 +128,32 @@ def test_spatial_alignment_and_overlay_generation(tmp_path):
     assert Path(saved_path).exists()
 
 
+def test_classify_regions_heuristic_ndbi_handling():
+    # 1. 4-band optical (RGB + NIR, no SWIR)
+    opt_4b = np.ones((4, 32, 32), dtype=np.float32) * 50.0
+    opt_4b[3] = 200.0  # NIR
+    sar_arr = np.ones((1, 32, 32), dtype=np.float32) * 20.0
+    sar_arr[0, 16:, 16:] = 220.0  # High SAR backscatter
+
+    opt_feat_4b = extract_optical_features(opt_4b)
+    sar_feat = extract_sar_features(sar_arr)
+
+    res_4b = classify_regions_heuristic(opt_4b, sar_arr, opt_feat_4b, sar_feat)
+    assert res_4b["ndbi_available"] is False
+    assert opt_feat_4b["indices"]["NDBI"]["status"] == "unavailable"
+
+    # 2. 5-band optical (RGB + NIR + SWIR)
+    opt_5b = np.ones((5, 32, 32), dtype=np.float32) * 50.0
+    opt_5b[3] = 100.0  # NIR
+    opt_5b[4] = 150.0  # SWIR
+    opt_feat_5b = extract_optical_features(opt_5b)
+
+    res_5b = classify_regions_heuristic(opt_5b, sar_arr, opt_feat_5b, sar_feat)
+    assert res_5b["ndbi_available"] is True
+    assert opt_feat_5b["indices"]["NDBI"]["status"] == "calculated"
+
+
+
 @pytest.mark.asyncio
 async def test_optical_sar_tool_end_to_end(optical_sar_sample_files, tmp_path):
     opt_path, sar_path = optical_sar_sample_files

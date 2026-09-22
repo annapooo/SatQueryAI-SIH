@@ -75,15 +75,27 @@ def classify_regions_heuristic(
 
     if swir is not None and nir is not None:
         ndbi = _safe_ratio(swir, nir)
+        has_ndbi = True
     else:
-        # Fallback optical texture / brightness indicator
-        opt_mean = np.mean(opt_chw[:3], axis=0) if opt_chw.shape[0] >= 3 else opt_chw[0]
-        ndbi = (opt_mean - np.mean(opt_mean)) / max(np.std(opt_mean), 1e-5)
+        ndbi = None
+        has_ndbi = False
 
     # Classification logic
     mask_water = (sar_norm < 0.25) & ((ndwi > 0.05) | (sar_norm < 0.15))
     mask_veg = (ndvi > 0.25) & (sar_norm >= 0.20) & (sar_norm <= 0.70) & (~mask_water)
-    mask_built = (sar_norm > 0.65) & ((ndbi > 0.0) | (sar_norm > 0.80)) & (~mask_water) & (~mask_veg)
+    if has_ndbi:
+        mask_built = (
+            (sar_norm > 0.65)
+            & (ndbi > 0.0)
+            & (~mask_water)
+            & (~mask_veg)
+        )
+    else:
+        mask_built = (
+            (sar_norm > 0.80)
+            & (~mask_water)
+            & (~mask_veg)
+        )
 
     # Mask integer codes: 0=Uncertain, 1=Water, 2=Vegetation, 3=Built-up
     class_map = np.zeros((H, W), dtype=np.uint8)
@@ -154,6 +166,7 @@ def classify_regions_heuristic(
         },
         "spatial_sectors": regions_summary,
         "confidence": confidence,
+        "ndbi_available": has_ndbi,
     }
 
 
@@ -249,6 +262,7 @@ def fuse_features(
         "heuristic_inference": {
             "methodology": "Multi-Sensor Rule-Based Spectral-Backscatter Heuristic Fusion",
             "disclaimer": "Semantic categorization is derived via rule-based multi-sensor heuristic fusion, not a trained neural network.",
+            "ndbi_available": classification_results.get("ndbi_available", False) if classification_results else False,
             "region_statistics": reg_stats,
             "spatial_sectors": sectors,
         },
