@@ -9,6 +9,11 @@ class ModelRegistry:
 
     def __init__(self):
         self._models: Dict[str, BaseRemoteSensingModel] = {}
+        try:
+            from app.tools.vqa.model_adapter import VQAModelAdapter
+            self.register("google/paligemma2-3b-pt-224", VQAModelAdapter())
+        except Exception as e:
+            logger.warning(f"Failed to auto-register VQAModelAdapter: {e}")
 
     def register(self, model_id: str, model_instance: BaseRemoteSensingModel) -> None:
         self._models[model_id] = model_instance

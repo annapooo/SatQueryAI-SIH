@@ -57,3 +57,55 @@ backend/data/outputs/*
 *.swo
 .DS_Store
 Thumbs.db
+
+# PaliGemma / ML environment
+.venv-pali/
+
+# Datasets and downloaded data
+data/images/
+data/datasets/
+data/bigearthnet/
+data/rsvqa_sample/
+*.zip
+*.tar
+*.tar.gz
+
+# Model weights and checkpoints
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# Generated experiment outputs
+outputs/
+results/
+
+# Logs
+*.log
+
+# PaliGemma / ML environment
+.venv-pali/
+
+# Datasets and downloaded data
+data/images/
+data/datasets/
+data/bigearthnet/
+data/rsvqa_sample/
+*.zip
+*.tar
+*.tar.gz
+
+# Model weights and checkpoints
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# Generated experiment outputs
+outputs/
+results/
+
+# Logs
+*.log
+
+scratch/

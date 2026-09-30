@@ -33,6 +33,7 @@ function App() {
   const [analysisResult, setAnalysisResult] = useState(null);
 
   const isChangeDetection = selectedPreset === 'change';
+  const isVqa = selectedPreset === 'vqa' || selectedPreset === null;
 
   useEffect(() => {
     if (!t1File) {
@@ -63,25 +64,28 @@ function App() {
   };
 
   const handlePipelineRun = async () => {
-    if (!isChangeDetection) {
-      alert(`SatQuery AI Pipeline Ready! Query: "${query}"`);
-      return;
-    }
-
-    if (!t1File || !t2File) {
-      setAnalysisError('Select both the earlier T1 image and later T2 image before running analysis.');
-      return;
+    if (isChangeDetection) {
+      if (!t1File || !t2File) {
+        setAnalysisError('Select both the earlier T1 image and later T2 image before running analysis.');
+        return;
+      }
+    } else {
+      if (!t1File) {
+        setAnalysisError('Please select a satellite image before asking a question.');
+        return;
+      }
     }
 
     setAnalysisLoading(true);
     setAnalysisError(null);
     setAnalysisResult(null);
     try {
-      const result = await apiService.analyzeUpload(query, [t1File, t2File]);
+      const filesToUpload = isChangeDetection ? [t1File, t2File] : [t1File];
+      const result = await apiService.analyzeUpload(query, filesToUpload);
       setAnalysisResult(result);
     } catch (err) {
       setAnalysisError(
-        err.response?.data?.detail || err.message || 'The change analysis request failed.'
+        err.response?.data?.detail || err.message || 'The analysis request failed.'
       );
     } finally {
       setAnalysisLoading(false);
@@ -341,7 +345,8 @@ function App() {
             </div>
           </div>
 
-          {isChangeDetection && (
+          {/* Image Upload Inputs */}
+          {isChangeDetection ? (
             <div className="space-y-4 rounded-xl border border-emerald-500/20 bg-emerald-950/10 p-4">
               <div>
                 <h3 className="text-sm font-semibold text-white">Bi-Temporal Image Pair</h3>
@@ -388,6 +393,45 @@ function App() {
                 </div>
               )}
             </div>
+          ) : (
+            <div className="space-y-4 rounded-xl border border-cyan-500/20 bg-cyan-950/10 p-4">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Satellite Image Upload (PaliGemma VQA)</h3>
+                <p className="text-xs text-slate-400 mt-1">Upload an RGB satellite or remote sensing image for visual question answering.</p>
+              </div>
+
+              <label
+                className={`cursor-pointer block rounded-xl border p-4 transition-colors ${t1File
+                  ? 'border-cyan-400/60 bg-cyan-500/10'
+                  : 'border-slate-700/80 bg-slate-900/60 hover:border-cyan-400/50'}`}
+              >
+                <span className="text-xs font-semibold text-slate-200 block">Satellite Image</span>
+                <span className="text-xs text-slate-400 block mt-2 truncate">
+                  {t1File ? t1File.name : 'Choose PNG, JPG, JPEG, or TIFF image'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/tiff,.tif,.tiff"
+                  onChange={handleImageSelection(setT1File)}
+                  className="sr-only"
+                />
+              </label>
+
+              {t1Preview && (
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                  <div className="text-[11px] font-semibold text-slate-400 mb-2">Image Preview</div>
+                  <img src={t1Preview} alt="Selected preview" className="h-44 w-full object-contain rounded bg-slate-900" />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Status Indicator during analysis */}
+          {analysisLoading && (
+            <div className="flex items-center space-x-3 rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-4 text-xs text-cyan-300">
+              <Activity className="h-4 w-4 animate-spin text-cyan-400" />
+              <span className="font-semibold">Analyzing image... (PaliGemma 2 VQA running)</span>
+            </div>
           )}
 
           {analysisError && (
@@ -397,41 +441,131 @@ function App() {
             </div>
           )}
 
+          {/* Analysis Results */}
           {analysisResult && (
             <div className="space-y-4 rounded-xl border border-cyan-500/20 bg-cyan-950/10 p-4">
-              <div>
-                <h3 className="text-sm font-semibold text-white">Change Detection Result</h3>
-                <p className="text-sm text-slate-300 mt-2">{analysisResult.answer}</p>
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 className="text-sm font-semibold text-white flex items-center space-x-2">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  <span>{isChangeDetection ? 'Change Detection Result' : 'PaliGemma 2 VQA Result'}</span>
+                </h3>
+                <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-medium">
+                  {isChangeDetection ? 'Analysis Complete' : 'VQA complete'}
+                </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {(() => {
-                  const metrics = analysisResult.structured_output?.metrics || analysisResult.evidence?.metrics || {};
-                  return [
-                    ['Confidence', analysisResult.confidence],
-                    ['Changed area', metrics.changed_area_percentage != null ? `${metrics.changed_area_percentage}%` : 'Unavailable'],
-                    ['Changed pixels', metrics.changed_pixels ?? 'Unavailable'],
-                    ['Total pixels', metrics.total_pixels ?? 'Unavailable'],
-                    ['Mean difference', metrics.mean_difference ?? 'Unavailable'],
-                    ['Threshold', metrics.threshold ?? 'Unavailable'],
-                  ].map(([label, value]) => (
-                    <div key={label} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
-                      <div className="text-[11px] text-slate-500">{label}</div>
-                      <div className="text-sm font-semibold text-white mt-1">{value}</div>
-                    </div>
-                  ));
-                })()}
+
+              {/* VQA Answer & Question display */}
+              <div className="space-y-3 bg-slate-900/80 rounded-xl p-4 border border-slate-800">
+                <div>
+                  <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Question</div>
+                  <div className="text-sm text-slate-200 mt-1 font-medium">{analysisResult.query}</div>
+                </div>
+                <div className="pt-2 border-t border-slate-800/80">
+                  <div className="text-xs font-semibold text-cyan-400 uppercase tracking-wider">PaliGemma Answer</div>
+                  <div className="text-base text-white mt-1 font-bold bg-slate-950/80 px-3 py-2 rounded-lg border border-cyan-500/30 inline-block">
+                    {analysisResult.answer}
+                  </div>
+                </div>
               </div>
+
+              {/* Visual Evidence Section */}
               {(() => {
-                const maskPath = analysisResult.structured_output?.change_mask || analysisResult.evidence?.visualization?.mask_path;
-                if (!maskPath) return null;
-                const isDisplayable = /^(https?:|data:|blob:)/i.test(maskPath);
+                const meta = analysisResult.metadata || {};
+                const struct = analysisResult.structured_output || {};
+                const boxes = analysisResult.boxes || meta.boxes || struct.boxes || [];
                 return (
-                  <div className="text-xs text-slate-400">
-                    <span>Generated change mask: </span>
-                    {isDisplayable ? <img src={maskPath} alt="Generated change mask" className="mt-2 max-h-56 rounded border border-slate-800" /> : <span className="text-slate-300 break-all">{maskPath}</span>}
+                  <div className="space-y-3 bg-slate-900/80 rounded-xl p-4 border border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-semibold text-cyan-400 uppercase tracking-wider flex items-center space-x-2">
+                        <Layers className="h-4 w-4 text-cyan-400" />
+                        <span>Visual Evidence</span>
+                      </div>
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+                        {boxes.length > 0 ? `${boxes.length} bounding box(es)` : 'Unavailable'}
+                      </span>
+                    </div>
+
+                    {boxes.length > 0 ? (
+                      <div className="space-y-3">
+                        <div className="relative rounded-lg overflow-hidden border border-cyan-500/40 bg-slate-950 inline-block max-w-full">
+                          {t1Preview && (
+                            <img src={t1Preview} alt="Grounded Satellite Image" className="max-h-72 object-contain block mx-auto" />
+                          )}
+                          {/* Overlay bounding boxes */}
+                          {boxes.map((box, idx) => {
+                            const imgW = box.image_width || 1;
+                            const imgH = box.image_height || 1;
+                            const nx1 = box.x1 > 1.0 ? box.x1 / imgW : box.x1;
+                            const ny1 = box.y1 > 1.0 ? box.y1 / imgH : box.y1;
+                            const nx2 = box.x2 > 1.0 ? box.x2 / imgW : box.x2;
+                            const ny2 = box.y2 > 1.0 ? box.y2 / imgH : box.y2;
+                            return (
+                              <div
+                                key={idx}
+                                className="absolute border-2 border-cyan-400 bg-cyan-500/25 rounded pointer-events-none shadow-lg shadow-cyan-500/20"
+                                style={{
+                                  top: `${Math.max(0, ny1 * 100)}%`,
+                                  left: `${Math.max(0, nx1 * 100)}%`,
+                                  width: `${Math.min(100, Math.max(2, (nx2 - nx1) * 100))}%`,
+                                  height: `${Math.min(100, Math.max(2, (ny2 - ny1) * 100))}%`,
+                                }}
+                              >
+                                <span className="absolute -top-5 left-0 bg-cyan-950/90 text-cyan-300 border border-cyan-500/60 text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
+                                  {box.label.toUpperCase()} {box.confidence ? `(${(box.confidence * 100).toFixed(0)}%)` : ''}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+                          {boxes.map((box, idx) => (
+                            <div key={idx} className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 flex items-center justify-between text-slate-300">
+                              <span className="text-cyan-300 font-bold uppercase">{box.label}</span>
+                              <span className="text-slate-400 text-[11px]">
+                                {box.confidence ? `Conf: ${(box.confidence * 100).toFixed(0)}% ` : ''}
+                                [{box.x1.toFixed(1)}, {box.y1.toFixed(1)}, {box.x2.toFixed(1)}, {box.y2.toFixed(1)}]
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-400 bg-slate-950/50 p-3 rounded-lg border border-slate-800/60 flex items-center space-x-2">
+                        <AlertCircle className="h-4 w-4 text-slate-500 shrink-0" />
+                        <span>Visual grounding unavailable for this image.</span>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
+
+              {/* Metrics / Debug Metadata Section */}
+              <details className="text-xs text-slate-400 bg-slate-900/60 rounded-xl p-3 border border-slate-800/80" open>
+                <summary className="font-semibold text-slate-300 cursor-pointer select-none">
+                  Inference Metadata & Execution Details
+                </summary>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3 pt-3 border-t border-slate-800">
+                  {(() => {
+                    const meta = analysisResult.metadata || {};
+                    const struct = analysisResult.structured_output || {};
+                    const mergedMeta = { ...meta, ...(struct.model_metadata || {}) };
+                    return [
+                      ['model', mergedMeta.model || 'google/paligemma2-3b-pt-224'],
+                      ['device', mergedMeta.device || 'cuda'],
+                      ['quantization', mergedMeta.quantization || '4-bit NF4'],
+                      ['vqa_time_ms', meta.vqa_inference_time_ms != null ? `${meta.vqa_inference_time_ms} ms` : (struct.vqa_inference_time_ms != null ? `${struct.vqa_inference_time_ms} ms` : 'N/A')],
+                      ['grounding_time_ms', meta.grounding_inference_time_ms != null ? `${meta.grounding_inference_time_ms} ms` : (struct.grounding_inference_time_ms != null ? `${struct.grounding_inference_time_ms} ms` : 'N/A')],
+                      ['total_time_ms', meta.total_inference_time_ms != null ? `${meta.total_inference_time_ms} ms` : (struct.total_inference_time_ms != null ? `${struct.total_inference_time_ms} ms` : 'N/A')],
+                    ].map(([label, value]) => (
+                      <div key={label} className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+                        <div className="text-[10px] uppercase font-mono text-slate-500">{label}</div>
+                        <div className="text-xs font-mono font-semibold text-slate-200 mt-1 truncate">{value}</div>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </details>
             </div>
           )}
 

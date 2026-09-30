@@ -1,7 +1,10 @@
+from __future__ import annotations
 from abc import ABC, abstractmethod
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, TYPE_CHECKING
 from pydantic import BaseModel, Field
-from app.agent.context import AnalysisContext
+
+if TYPE_CHECKING:
+    from app.agent.context import AnalysisContext
 
 
 class ToolResult(BaseModel):
