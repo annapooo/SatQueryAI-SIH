@@ -60,6 +60,7 @@ class EvidenceAggregator:
             "confidence": routing_decision.confidence,
         }
 
+        boxes = tool_result.structured_output.get("boxes", []) if isinstance(tool_result.structured_output, dict) else []
         return {
             "request_id": context.request_id,
             "session_id": context.request_id,
@@ -72,6 +73,7 @@ class EvidenceAggregator:
             "confidence": tool_result.confidence,
             "evidence": tool_result.evidence,
             "structured_output": tool_result.structured_output,
+            "boxes": boxes,
             "execution_trace": trace.model_dump(),
             "metadata": {
                 **context.metadata,

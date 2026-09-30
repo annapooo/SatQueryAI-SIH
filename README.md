@@ -86,24 +86,27 @@ docker compose up --build
 
 ### Running Locally for Development
 
-#### 1. Backend Setup
+#### 1. Backend Setup (CUDA-accelerated with .venv-pali)
 
+The PaliGemma 2 VQA vision-language model requires the dedicated `.venv-pali` environment with PyTorch CUDA and bitsandbytes 4-bit NF4 support.
+
+**Quick Launch:**
 ```bash
-# Navigate to backend directory
-cd backend
+# Windows Batch:
+run_backend.bat
 
-# Create and activate a virtual environment
-python -m venv venv
-# Windows (PowerShell):
-.\venv\Scripts\Activate.ps1
-# Linux/macOS:
-source venv/bin/activate
+# Windows PowerShell:
+.\run_backend.ps1
+```
 
-# Install dependencies
-pip install -r requirements.txt
+**Manual Launch:**
+```bash
+# Activate the CUDA PaliGemma virtual environment
+# Windows PowerShell:
+.\.venv-pali\Scripts\Activate.ps1
 
-# Run the FastAPI development server
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+# Run the FastAPI server from root with backend app directory
+.\.venv-pali\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --reload
 ```
 
 Health check verification:

@@ -34,6 +34,7 @@ class AnalyzeResponse(BaseModel):
     structured_output: Dict[str, Any] = Field(default_factory=dict)
     execution_trace: Dict[str, Any] = Field(default_factory=dict)
     metadata: Dict[str, Any] = Field(default_factory=dict)
+    boxes: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
 
 
 class ErrorResponse(BaseModel):

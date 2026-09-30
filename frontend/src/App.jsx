@@ -676,6 +676,7 @@ function App() {
                 </div>
               )}
 
+
               {/* 2. MANUAL OVERRIDE: OPTICAL + SAR UPLOAD WORKFLOW */}
               {isOpticalSAR && (
                 <div className="space-y-4">
@@ -691,31 +692,7 @@ function App() {
                         </span>
                       </div>
 
-                      <label className={`cursor-pointer block border-2 border-dashed rounded-xl p-5 text-center transition-all ${
-                        opticalFile
-                          ? 'border-blue-500 bg-blue-50/50'
-                          : 'border-slate-300 hover:border-blue-400 bg-white hover:bg-slate-50'
-                      }`}>
-                        <Upload className="h-6 w-6 text-blue-600 mx-auto mb-2" />
-                        <span className="text-xs font-bold text-slate-800 block truncate">
-                          {opticalFile ? opticalFile.name : 'Choose Optical Image (PNG, JPG, TIFF)'}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/tiff,.tif,.tiff,.jpg,.jpeg"
-                          onChange={handleImageSelection(setOpticalFile)}
-                          className="sr-only"
-                        />
-                      </label>
 
-                      {opticalPreview && (
-                        <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
-                          <img src={opticalPreview} alt="Optical Preview" className="h-36 w-full object-contain rounded bg-slate-50" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wider text-purple-700 flex items-center space-x-1.5">
                           <Radio className="h-3.5 w-3.5" />
