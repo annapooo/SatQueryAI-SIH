@@ -82,7 +82,7 @@ def test_optical_feature_extraction_missing_bands():
     # NDVI must be unavailable
     ndvi = features["indices"]["NDVI"]
     assert ndvi["status"] == "unavailable"
-    assert "not present" in ndvi["reason"]
+    assert "rendered" in ndvi["reason"] or "not present" in ndvi["reason"]
 
     # NDWI must be unavailable
     ndwi = features["indices"]["NDWI"]
@@ -91,6 +91,115 @@ def test_optical_feature_extraction_missing_bands():
     # NDBI must be unavailable
     ndbi = features["indices"]["NDBI"]
     assert ndbi["status"] == "unavailable"
+
+
+def test_optical_feature_extraction_rgb_png(tmp_path):
+    # RGB PNG -> 3 channels, no NIR
+    from app.preprocessing.loader import ImageLoader
+    img_path = str(tmp_path / "test_rgb.png")
+    Image.new("RGB", (32, 32), color=(100, 150, 200)).save(img_path)
+    
+    arr, meta = ImageLoader.load(img_path)
+    assert arr.shape == (32, 32, 3)
+    assert meta["alpha_removed"] is False
+    
+    features = extract_optical_features(arr, is_multispectral=meta.get("is_multispectral", False))
+    assert features["channel_count"] == 3
+    assert features["indices"]["NDVI"]["status"] == "unavailable"
+    assert features["indices"]["NDWI"]["status"] == "unavailable"
+    assert features["indices"]["NDBI"]["status"] == "unavailable"
+
+
+def test_optical_feature_extraction_rgba_png_alpha_removal(tmp_path):
+    # RGBA PNG -> alpha removed, 3 channels, no NIR
+    from app.preprocessing.loader import ImageLoader
+    img_path = str(tmp_path / "test_rgba.png")
+    Image.new("RGBA", (32, 32), color=(100, 150, 200, 255)).save(img_path)
+    
+    arr, meta = ImageLoader.load(img_path)
+    assert arr.shape == (32, 32, 3)
+    assert meta["alpha_removed"] is True
+    
+    features = extract_optical_features(arr, is_multispectral=meta.get("is_multispectral", False))
+    assert features["channel_count"] == 3
+    assert features["indices"]["NDVI"]["status"] == "unavailable"
+    assert features["indices"]["NDWI"]["status"] == "unavailable"
+    assert features["indices"]["NDBI"]["status"] == "unavailable"
+
+
+def test_sentinel2_false_color_png_product(tmp_path):
+    # A. Sentinel-2 false-color PNG -> rendered false-color, no calibrated NDVI, vegetation visual evidence available
+    from app.preprocessing.loader import ImageLoader
+    img_path = str(tmp_path / "sample_Sentinel-2_L2A_False_color.png")
+    # Red-dominant image representing vegetation in false-color NIR->Red
+    fc_data = np.zeros((32, 32, 4), dtype=np.uint8)
+    fc_data[..., 0] = 220  # Strong Red channel (rendered NIR)
+    fc_data[..., 1] = 60   # Green
+    fc_data[..., 2] = 50   # Blue
+    fc_data[..., 3] = 255  # Alpha
+    Image.fromarray(fc_data).save(img_path)
+
+    arr, meta = ImageLoader.load(img_path)
+    assert arr.shape == (32, 32, 3)
+    assert meta["alpha_removed"] is True
+    assert meta["representation"] == "sentinel2_false_color_render"
+    assert meta["calibrated_spectral"] is False
+
+    features = extract_optical_features(
+        arr,
+        representation=meta["representation"],
+        filename=Path(img_path).name,
+    )
+    assert features["channel_count"] == 3
+    assert features["representation"] == "sentinel2_false_color_render"
+    assert features["calibrated_spectral"] is False
+    assert features["nir_available"] is False
+    assert features["swir_available"] is False
+    assert features["indices"]["NDVI"]["status"] == "unavailable"
+    assert features["indices"]["NDWI"]["status"] == "unavailable"
+    assert features["indices"]["NDBI"]["status"] == "unavailable"
+    assert features["false_color_vegetation_evidence"]["status"] == "calculated"
+    assert features["false_color_vegetation_evidence"]["statistics"]["mean"] > 0.4
+
+
+def test_sentinel1_rendered_png_product(tmp_path):
+    # B. Sentinel-1 rendered PNG -> rendered SAR, no calibrated dB claim, relative SAR intensity available
+    from app.preprocessing.loader import ImageLoader
+    img_path = str(tmp_path / "sample_Sentinel-1_IW_VV_VH_VV_-_decibel_gamma0.png")
+    sar_data = np.full((32, 32, 4), 82, dtype=np.uint8)
+    sar_data[..., 3] = 255
+    Image.fromarray(sar_data).save(img_path)
+
+    arr, meta = ImageLoader.load(img_path)
+    assert meta["representation"] == "sentinel1_rendered_gamma0"
+    assert meta["calibrated_backscatter"] is False
+
+    features = extract_sar_features(
+        arr,
+        representation=meta["representation"],
+        filename=Path(img_path).name,
+    )
+    assert features["representation"] == "sentinel1_rendered_gamma0"
+    assert features["calibrated_backscatter"] is False
+    assert "relative_intensity_statistics" in features
+    assert features["polarizations"]["VV"]["status"] == "calculated"
+    assert features["polarizations"]["VV"]["linear_statistics"]["mean"] == 82.0
+
+
+def test_optical_feature_extraction_4band_multispectral():
+    # C. Genuine 4-band multispectral input -> spectral indices remain available
+    arr_4b = np.ones((4, 32, 32), dtype=np.float32) * 50.0
+    arr_4b[3] = 200.0  # NIR
+    arr_4b[0] = 50.0   # Red
+    arr_4b[1] = 60.0   # Green
+
+    features = extract_optical_features(arr_4b, is_multispectral=True)
+    assert features["channel_count"] == 4
+    assert features["calibrated_spectral"] is True
+    assert features["nir_available"] is True
+    assert features["indices"]["NDVI"]["status"] == "calculated"
+    assert features["indices"]["NDWI"]["status"] == "calculated"
+    assert features["indices"]["NDBI"]["status"] == "unavailable"
 
 
 def test_sar_feature_extraction_single_and_dual_pol():
@@ -135,7 +244,7 @@ def test_classify_regions_heuristic_ndbi_handling():
     sar_arr = np.ones((1, 32, 32), dtype=np.float32) * 20.0
     sar_arr[0, 16:, 16:] = 220.0  # High SAR backscatter
 
-    opt_feat_4b = extract_optical_features(opt_4b)
+    opt_feat_4b = extract_optical_features(opt_4b, is_multispectral=True)
     sar_feat = extract_sar_features(sar_arr)
 
     res_4b = classify_regions_heuristic(opt_4b, sar_arr, opt_feat_4b, sar_feat)

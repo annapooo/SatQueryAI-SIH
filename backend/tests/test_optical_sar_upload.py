@@ -101,7 +101,7 @@ def test_optical_upload_rgb_missing_nir_graceful_handling(sample_optical_sar_fil
 
     # NDVI should report unavailable because NIR is not in standard 3-band RGB
     assert opt_indices["NDVI"]["status"] == "unavailable"
-    assert "required bands" in opt_indices["NDVI"]["reason"]
+    assert "rendered" in opt_indices["NDVI"]["reason"] or "required bands" in opt_indices["NDVI"]["reason"]
     assert opt_indices["NDWI"]["status"] == "unavailable"
 
 

@@ -1,0 +1,44 @@
+2026-09-27 15:04:20,885 - INFO - Starting Sentinel-2 L2A data acquisition
+2026-09-27 15:04:20,886 - INFO - Searching for Sentinel-2 L2A items in bbox [80.116667, 13.616667, 80.216667, 13.716667000000001] from 2026-03-31/2026-09-27
+2026-09-27 15:04:26,062 - INFO - Found 28 Sentinel-2 L2A items with cloud cover < 30%
+2026-09-27 15:04:26,063 - INFO - Selected item: S2C_MSIL2A_20260414T045701_R119_T44PMA_20260415T222220 (acquired: 2026-04-14 04:57:01.025000+00:00, cloud cover: 0.17483%)
+2026-09-27 15:04:26,063 - INFO - Opening asset: https://sentinel2l2a01.blob.core.windows.net/sentinel2-l2/44/P/MA/2026/04/14/S2C_MSIL2A_20260414T045701_N0512_R119_T44PMA_20260415T222220.SAFE/GRANULE/L2A_T44PMA_A008383_20260414T050813/IMG_DATA/R10m/T44PMA_20260414T045701_B02_10m.tif?st=2026-09-26T09%3A34%3A26Z&se=2026-09-27T10%3A19%3A26Z&sp=rl&sv=2025-07-05&sr=c&skoid=9c8ff44a-6a2c-4dfb-b298-1c9212f64d9a&sktid=72f988bf-86f1-41af-91ab-2d7cd011db47&skt=2026-09-27T00%3A13%3A34Z&ske=2026-10-04T00%3A13%3A34Z&sks=b&skv=2025-07-05&sig=JIB%2B6wwUdXGvah4qFihX8Qxp0HULeSAJo9t4u/YzD7A%3D
+2026-09-27 15:04:29,746 - INFO - Reference shape: (1110, 1085), CRS: EPSG:32644
+2026-09-27 15:04:29,746 - INFO - Successfully processed band B02
+2026-09-27 15:04:29,746 - INFO - Opening asset: https://sentinel2l2a01.blob.core.windows.net/sentinel2-l2/44/P/MA/2026/04/14/S2C_MSIL2A_20260414T045701_N0512_R119_T44PMA_20260415T222220.SAFE/GRANULE/L2A_T44PMA_A008383_20260414T050813/IMG_DATA/R10m/T44PMA_20260414T045701_B03_10m.tif?st=2026-09-26T09%3A34%3A26Z&se=2026-09-27T10%3A19%3A26Z&sp=rl&sv=2025-07-05&sr=c&skoid=9c8ff44a-6a2c-4dfb-b298-1c9212f64d9a&sktid=72f988bf-86f1-41af-91ab-2d7cd011db47&skt=2026-09-27T00%3A13%3A34Z&ske=2026-10-04T00%3A13%3A34Z&sks=b&skv=2025-07-05&sig=JIB%2B6wwUdXGvah4qFihX8Qxp0HULeSAJo9t4u/YzD7A%3D
+2026-09-27 15:04:31,158 - INFO - Successfully processed band B03
+2026-09-27 15:04:31,159 - INFO - Opening asset: https://sentinel2l2a01.blob.core.windows.net/sentinel2-l2/44/P/MA/2026/04/14/S2C_MSIL2A_20260414T045701_N0512_R119_T44PMA_20260415T222220.SAFE/GRANULE/L2A_T44PMA_A008383_20260414T050813/IMG_DATA/R10m/T44PMA_20260414T045701_B04_10m.tif?st=2026-09-26T09%3A34%3A26Z&se=2026-09-27T10%3A19%3A26Z&sp=rl&sv=2025-07-05&sr=c&skoid=9c8ff44a-6a2c-4dfb-b298-1c9212f64d9a&sktid=72f988bf-86f1-41af-91ab-2d7cd011db47&skt=2026-09-27T00%3A13%3A34Z&ske=2026-10-04T00%3A13%3A34Z&sks=b&skv=2025-07-05&sig=JIB%2B6wwUdXGvah4qFihX8Qxp0HULeSAJo9t4u/YzD7A%3D
+2026-09-27 15:04:32,639 - INFO - Successfully processed band B04
+2026-09-27 15:04:32,639 - INFO - Opening asset: https://sentinel2l2a01.blob.core.windows.net/sentinel2-l2/44/P/MA/2026/04/14/S2C_MSIL2A_20260414T045701_N0512_R119_T44PMA_20260415T222220.SAFE/GRANULE/L2A_T44PMA_A008383_20260414T050813/IMG_DATA/R10m/T44PMA_20260414T045701_B08_10m.tif?st=2026-09-26T09%3A34%3A26Z&se=2026-09-27T10%3A19%3A26Z&sp=rl&sv=2025-07-05&sr=c&skoid=9c8ff44a-6a2c-4dfb-b298-1c9212f64d9a&sktid=72f988bf-86f1-41af-91ab-2d7cd011db47&skt=2026-09-27T00%3A13%3A34Z&ske=2026-10-04T00%3A13%3A34Z&sks=b&skv=2025-07-05&sig=JIB%2B6wwUdXGvah4qFihX8Qxp0HULeSAJo9t4u/YzD7A%3D
+2026-09-27 15:04:34,062 - INFO - Successfully processed band B08
+2026-09-27 15:04:34,063 - INFO - Creating GeoTIFF at data\sentinel2\pulicat_s2_4band.tif
+2026-09-27 15:04:34,796 - INFO - GeoTIFF saved to data\sentinel2\pulicat_s2_4band.tif
+2026-09-27 15:04:34,846 - INFO - Saving PNG to data\sentinel2\pulicat_true_color.png
+2026-09-27 15:04:35,775 - INFO - PNG saved to data\sentinel2\pulicat_true_color.png
+2026-09-27 15:04:35,777 - INFO - Saving PNG to data\sentinel2\pulicat_false_color.png
+2026-09-27 15:04:36,602 - INFO - PNG saved to data\sentinel2\pulicat_false_color.png
+2026-09-27 15:04:36,606 - INFO - Metadata saved to data\sentinel2\scene_metadata.json
+2026-09-27 15:04:36,606 - INFO - Validating outputs...
+2026-09-27 15:04:36,836 - INFO - All validations passed.
+2026-09-27 15:11:18,204 - INFO - Starting Sentinel-2 L2A data acquisition
+2026-09-27 15:11:18,205 - INFO - Searching for Sentinel-2 L2A items in bbox [80.116667, 13.616667, 80.216667, 13.716667000000001] from 2026-03-31/2026-09-27
+2026-09-27 15:11:24,563 - INFO - Found 28 Sentinel-2 L2A items with cloud cover < 30%
+2026-09-27 15:11:24,564 - INFO - Selected item: S2C_MSIL2A_20260414T045701_R119_T44PMA_20260415T222220 (acquired: 2026-04-14 04:57:01.025000+00:00, cloud cover: 0.17483%)
+2026-09-27 15:11:24,564 - INFO - Opening asset: https://sentinel2l2a01.blob.core.windows.net/sentinel2-l2/44/P/MA/2026/04/14/S2C_MSIL2A_20260414T045701_N0512_R119_T44PMA_20260415T222220.SAFE/GRANULE/L2A_T44PMA_A008383_20260414T050813/IMG_DATA/R10m/T44PMA_20260414T045701_B02_10m.tif?st=2026-09-26T09%3A41%3A24Z&se=2026-09-27T10%3A26%3A24Z&sp=rl&sv=2025-07-05&sr=c&skoid=9c8ff44a-6a2c-4dfb-b298-1c9212f64d9a&sktid=72f988bf-86f1-41af-91ab-2d7cd011db47&skt=2026-09-27T03%3A12%3A47Z&ske=2026-10-04T03%3A12%3A47Z&sks=b&skv=2025-07-05&sig=BoaXhrQTtJXhaQ185cWdZjops1F9Lb69jv4n14e5tb4%3D
+2026-09-27 15:11:31,193 - INFO - Reference shape: (1110, 1085), CRS: EPSG:32644
+2026-09-27 15:11:31,193 - INFO - Successfully processed band B02
+2026-09-27 15:11:31,193 - INFO - Opening asset: https://sentinel2l2a01.blob.core.windows.net/sentinel2-l2/44/P/MA/2026/04/14/S2C_MSIL2A_20260414T045701_N0512_R119_T44PMA_20260415T222220.SAFE/GRANULE/L2A_T44PMA_A008383_20260414T050813/IMG_DATA/R10m/T44PMA_20260414T045701_B03_10m.tif?st=2026-09-26T09%3A41%3A24Z&se=2026-09-27T10%3A26%3A24Z&sp=rl&sv=2025-07-05&sr=c&skoid=9c8ff44a-6a2c-4dfb-b298-1c9212f64d9a&sktid=72f988bf-86f1-41af-91ab-2d7cd011db47&skt=2026-09-27T03%3A12%3A47Z&ske=2026-10-04T03%3A12%3A47Z&sks=b&skv=2025-07-05&sig=BoaXhrQTtJXhaQ185cWdZjops1F9Lb69jv4n14e5tb4%3D
+2026-09-27 15:11:35,860 - INFO - Successfully processed band B03
+2026-09-27 15:11:35,860 - INFO - Opening asset: https://sentinel2l2a01.blob.core.windows.net/sentinel2-l2/44/P/MA/2026/04/14/S2C_MSIL2A_20260414T045701_N0512_R119_T44PMA_20260415T222220.SAFE/GRANULE/L2A_T44PMA_A008383_20260414T050813/IMG_DATA/R10m/T44PMA_20260414T045701_B04_10m.tif?st=2026-09-26T09%3A41%3A24Z&se=2026-09-27T10%3A26%3A24Z&sp=rl&sv=2025-07-05&sr=c&skoid=9c8ff44a-6a2c-4dfb-b298-1c9212f64d9a&sktid=72f988bf-86f1-41af-91ab-2d7cd011db47&skt=2026-09-27T03%3A12%3A47Z&ske=2026-10-04T03%3A12%3A47Z&sks=b&skv=2025-07-05&sig=BoaXhrQTtJXhaQ185cWdZjops1F9Lb69jv4n14e5tb4%3D
+2026-09-27 15:11:39,780 - INFO - Successfully processed band B04
+2026-09-27 15:11:39,781 - INFO - Opening asset: https://sentinel2l2a01.blob.core.windows.net/sentinel2-l2/44/P/MA/2026/04/14/S2C_MSIL2A_20260414T045701_N0512_R119_T44PMA_20260415T222220.SAFE/GRANULE/L2A_T44PMA_A008383_20260414T050813/IMG_DATA/R10m/T44PMA_20260414T045701_B08_10m.tif?st=2026-09-26T09%3A41%3A24Z&se=2026-09-27T10%3A26%3A24Z&sp=rl&sv=2025-07-05&sr=c&skoid=9c8ff44a-6a2c-4dfb-b298-1c9212f64d9a&sktid=72f988bf-86f1-41af-91ab-2d7cd011db47&skt=2026-09-27T03%3A12%3A47Z&ske=2026-10-04T03%3A12%3A47Z&sks=b&skv=2025-07-05&sig=BoaXhrQTtJXhaQ185cWdZjops1F9Lb69jv4n14e5tb4%3D
+2026-09-27 15:11:43,608 - INFO - Successfully processed band B08
+2026-09-27 15:11:43,609 - INFO - Creating GeoTIFF at data\sentinel2\pulicat_s2_4band.tif
+2026-09-27 15:11:44,455 - INFO - GeoTIFF saved to data\sentinel2\pulicat_s2_4band.tif
+2026-09-27 15:11:44,499 - INFO - Saving PNG to data\sentinel2\pulicat_true_color.png
+2026-09-27 15:11:45,511 - INFO - PNG saved to data\sentinel2\pulicat_true_color.png
+2026-09-27 15:11:45,513 - INFO - Saving PNG to data\sentinel2\pulicat_false_color.png
+2026-09-27 15:11:46,290 - INFO - PNG saved to data\sentinel2\pulicat_false_color.png
+2026-09-27 15:11:46,293 - INFO - Metadata saved to data\sentinel2\scene_metadata.json
+2026-09-27 15:11:46,294 - INFO - Validating outputs...
+2026-09-27 15:11:46,480 - INFO - All validations passed.

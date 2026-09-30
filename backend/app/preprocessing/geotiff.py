@@ -12,10 +12,15 @@ class GeoTIFFProcessor:
         """Read GeoTIFF raster dataset and spatial profile."""
         try:
             import rasterio
+            from rasterio.enums import ColorInterp
             with rasterio.open(file_path) as src:
                 data = src.read()
-                profile = src.profile.copy()
                 bounds = src.bounds
+                alpha_removed = False
+                if src.count == 4 and ColorInterp.alpha in src.colorinterp:
+                    data = data[:3]
+                    alpha_removed = True
+
                 meta = {
                     "crs": str(src.crs),
                     "bounds": {
@@ -24,15 +29,15 @@ class GeoTIFFProcessor:
                         "right": bounds.right,
                         "top": bounds.top,
                     },
-                    "count": src.count,
+                    "count": int(data.shape[0]),
                     "height": src.height,
                     "width": src.width,
                     "transform": [x for x in src.transform] if src.transform else None,
+                    "alpha_removed": alpha_removed,
+                    "is_multispectral": src.count >= 4 and not alpha_removed,
                 }
                 return data, meta
         except ImportError:
             logger.warning("Rasterio is not installed, falling back to basic loader")
-            from PIL import Image
-            with Image.open(file_path) as img:
-                arr = np.array(img)
-                return arr, {"crs": None, "bounds": None}
+            from app.preprocessing.loader import ImageLoader
+            return ImageLoader.load(file_path)

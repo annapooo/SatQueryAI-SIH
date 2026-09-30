@@ -81,12 +81,15 @@ class AnalyticalOpticalSARModel(OpticalSARModelAdapter):
         if not path.exists():
             raise FileNotFoundError(f"Image not found: {path_str}")
 
-        try:
-            arr, meta = GeoTIFFProcessor.read_geotiff(path)
-            return arr, meta
-        except Exception:
-            arr, meta = ImageLoader.load(path)
-            return arr, meta
+        if path.suffix.lower() in [".tif", ".tiff", ".gtif"]:
+            try:
+                arr, meta = GeoTIFFProcessor.read_geotiff(path)
+                return arr, meta
+            except Exception:
+                pass
+
+        arr, meta = ImageLoader.load(path)
+        return arr, meta
 
     def predict(
         self,
@@ -118,8 +121,18 @@ class AnalyticalOpticalSARModel(OpticalSARModelAdapter):
             sar_array, sar_meta = self._load_raster(sar_path)
 
             # 2. Extract domain-specific features
-            optical_features = extract_optical_features(optical_array)
-            sar_features = extract_sar_features(sar_array)
+            is_optical_multi = optical_meta.get("is_multispectral", False)
+            optical_features = extract_optical_features(
+                optical_array,
+                is_multispectral=is_optical_multi,
+                representation=optical_meta.get("representation"),
+                filename=Path(optical_path).name,
+            )
+            sar_features = extract_sar_features(
+                sar_array,
+                representation=sar_meta.get("representation"),
+                filename=Path(sar_path).name,
+            )
 
             # 3. Spatial heuristic classification
             classification_results = classify_regions_heuristic(

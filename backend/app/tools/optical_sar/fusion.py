@@ -57,33 +57,61 @@ def classify_regions_heuristic(
     sar_min, sar_max = np.percentile(sar_vv, 2), np.percentile(sar_vv, 98)
     sar_norm = np.clip((sar_vv - sar_min) / max(sar_max - sar_min, 1e-5), 0.0, 1.0)
 
+    # Check band availability from optical features
+    ndvi_status = optical_features.get("indices", {}).get("NDVI", {}).get("status") == "calculated"
+    ndwi_status = optical_features.get("indices", {}).get("NDWI", {}).get("status") == "calculated"
+    ndbi_status = optical_features.get("indices", {}).get("NDBI", {}).get("status") == "calculated"
+
     # Extract optical bands if available
     red = opt_chw[0]
     green = opt_chw[1] if opt_chw.shape[0] > 1 else opt_chw[0]
     blue = opt_chw[2] if opt_chw.shape[0] > 2 else opt_chw[0]
-    nir = opt_chw[3] if opt_chw.shape[0] > 3 else None
-    swir = opt_chw[4] if opt_chw.shape[0] > 4 else None
 
-    # Compute continuous indicators
-    if nir is not None:
+    # Check optical representation and indicators
+    opt_repr = optical_features.get("representation", "")
+    is_false_color = (
+        opt_repr in ["sentinel2_false_color_render", "false_color_render"]
+        or optical_features.get("false_color_vegetation_evidence", {}).get("status") == "calculated"
+    )
+
+    # Compute continuous indicators only when genuine spectral bands are available
+    if ndvi_status and opt_chw.shape[0] >= 4:
+        nir = opt_chw[3]
         ndvi = _safe_ratio(nir, red)
+    else:
+        nir = None
+        ndvi = None
+
+    if ndwi_status and nir is not None:
         ndwi = _safe_ratio(green, nir)
     else:
-        # Fallback visible green/red contrast index
-        ndvi = _safe_ratio(green, red)
-        ndwi = _safe_ratio(green, red + blue + 1e-5)
+        ndwi = None
 
-    if swir is not None and nir is not None:
+    if ndbi_status and opt_chw.shape[0] >= 5 and nir is not None:
+        swir = opt_chw[4]
         ndbi = _safe_ratio(swir, nir)
         has_ndbi = True
     else:
+        swir = None
         ndbi = None
         has_ndbi = False
 
     # Classification logic
-    mask_water = (sar_norm < 0.25) & ((ndwi > 0.05) | (sar_norm < 0.15))
-    mask_veg = (ndvi > 0.25) & (sar_norm >= 0.20) & (sar_norm <= 0.70) & (~mask_water)
-    if has_ndbi:
+    if ndwi is not None:
+        mask_water = (sar_norm < 0.25) & ((ndwi > 0.05) | (sar_norm < 0.15))
+    else:
+        mask_water = (sar_norm < 0.15)
+
+    if ndvi is not None:
+        mask_veg = (ndvi > 0.25) & (sar_norm >= 0.20) & (sar_norm <= 0.70) & (~mask_water)
+    elif is_false_color:
+        fc_veg = _safe_ratio(red, (green + blue if opt_chw.shape[0] > 2 else green) / (2.0 if opt_chw.shape[0] > 2 else 1.0))
+        mask_veg = (fc_veg > 0.15) & (sar_norm >= 0.20) & (sar_norm <= 0.70) & (~mask_water)
+    else:
+        green_red = _safe_ratio(green, red)
+        mask_veg = (green_red > 0.25) & (sar_norm >= 0.20) & (sar_norm <= 0.70) & (~mask_water)
+
+    if has_ndbi and ndbi is not None:
         mask_built = (
             (sar_norm > 0.65)
             & (ndbi > 0.0)
@@ -145,7 +173,7 @@ def classify_regions_heuristic(
         })
 
     # Confidence calculation based on band availability & signal clarity
-    has_multispectral = opt_chw.shape[0] >= 4
+    has_multispectral = opt_chw.shape[0] >= 4 and optical_features.get("calibrated_spectral", False)
     has_dual_pol = sar_chw.shape[0] >= 2
     base_conf = 0.80
     if has_multispectral:
@@ -222,23 +250,51 @@ def fuse_features(
 
     # Build human-readable explanations
     insights = []
-    insights.append(
-        f"Optical data ({optical_features.get('channel_count', 0)} bands) provides surface spectral reflectance; "
-        f"SAR data ({sar_features.get('channel_count', 0)} pols) provides structural roughness and cloud-penetrating backscatter."
-    )
+    opt_repr = optical_features.get("representation", "")
+    calibrated_spectral = optical_features.get("calibrated_spectral", False)
+    calibrated_sar = sar_features.get("calibrated_backscatter", False)
+    opt_channels = optical_features.get("channel_count", 0)
+    sar_channels = sar_features.get("channel_count", 0)
 
-    # Check key indices
+    # Lead description
+    if opt_repr in ["sentinel2_false_color_render", "false_color_render"]:
+        opt_desc = "Sentinel-2 false-color visualization provides relative vegetation/color evidence;"
+    elif not calibrated_spectral:
+        opt_desc = f"Optical visual data ({opt_channels} RGB channels) provides surface color evidence;"
+    else:
+        opt_desc = f"Calibrated optical multispectral data ({opt_channels} spectral bands) provides surface spectral reflectance;"
+
+    if not calibrated_sar:
+        sar_desc = "Sentinel-1 rendered SAR imagery provides relative radar-intensity/structural evidence."
+    else:
+        sar_desc = f"Calibrated SAR data ({sar_channels} pols) provides structural roughness and cloud-penetrating backscatter."
+
+    insights.append(f"{opt_desc} {sar_desc}")
+
+    # Vegetation observation
+    fc_info = optical_features.get("false_color_vegetation_evidence", {})
     ndvi_info = optical_features.get("indices", {}).get("NDVI", {})
-    if ndvi_info.get("status") == "calculated":
+
+    if fc_info.get("status") == "calculated":
+        fc_mean = fc_info.get("statistics", {}).get("mean", 0.0)
+        insights.append(
+            f"Sentinel-2 false-color visual vegetation evidence mean is {fc_mean:.2f} "
+            f"(visualization-derived heuristic from rendered NIR->Red composite; not a calibrated NDVI)."
+        )
+    elif ndvi_info.get("status") == "calculated":
         mean_ndvi = ndvi_info.get("statistics", {}).get("mean", 0.0)
         insights.append(f"Measured optical NDVI mean is {mean_ndvi:.2f}, indicating healthy canopy across target parcels.")
     else:
-        insights.append("NDVI calculation unavailable (multispectral NIR band not present).")
+        insights.append("NDVI calculation unavailable (calibrated multispectral NIR band not present in rendered optical image).")
 
+    # SAR VV intensity observation
     sar_vv = sar_features.get("polarizations", {}).get("VV", {})
     if sar_vv.get("status") == "calculated":
         vv_mean = sar_vv.get("linear_statistics", {}).get("mean", 0.0)
-        insights.append(f"Measured SAR VV backscatter mean is {vv_mean:.2f}.")
+        if calibrated_sar:
+            insights.append(f"Measured SAR VV calibrated backscatter mean is {vv_mean:.2f} dB.")
+        else:
+            insights.append(f"Measured SAR VV mean relative intensity: {vv_mean:.2f} (input-scale rendered visualization value; not interpreted as calibrated dB).")
 
     # Sector summary
     sector_texts = []
