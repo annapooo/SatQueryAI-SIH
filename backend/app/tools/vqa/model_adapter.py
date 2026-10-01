@@ -19,10 +19,17 @@ class PaliGemmaVQAModel:
         return cls._instance
 
     def __init__(self):
+        pass
+
+    def load_model(self):
         if self._initialized:
             return
 
         import sys
+        import gc
+        import transformers.modeling_utils as mu
+        mu.caching_allocator_warmup = lambda *args, **kwargs: None
+
         py_exe = sys.executable
         torch_ver = torch.__version__
         cuda_avail = torch.cuda.is_available()
@@ -52,22 +59,30 @@ class PaliGemmaVQAModel:
         self.device = "cuda"
         self.quantization = "4-bit NF4"
         SNAPSHOT_DIR = r"C:\Users\praga\.cache\huggingface\hub\models--google--paligemma2-3b-pt-224\snapshots\96eeb174da13ca1a2b247e4d0867436296c36420"
-        self.model_id = SNAPSHOT_DIR if os.path.exists(os.path.join(SNAPSHOT_DIR, "model-00001-of-00002.safetensors")) else "google/paligemma2-3b-pt-224"
-
-        self.processor = AutoProcessor.from_pretrained(self.model_id)
+        self.model_id = SNAPSHOT_DIR if os.path.exists(os.path.join(SNAPSHOT_DIR, "config.json")) else "google/paligemma2-3b-pt-224"
 
         quant_config = BitsAndBytesConfig(
             load_in_4bit=True,
             bnb_4bit_compute_dtype=torch.float16,
-            bnb_4bit_quant_type="nf4"
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True
         )
+
+        gc.collect()
+        torch.cuda.empty_cache()
+
         self.model = PaliGemmaForConditionalGeneration.from_pretrained(
             self.model_id,
             quantization_config=quant_config,
-            device_map="auto"
+            device_map="auto",
+            low_cpu_mem_usage=True
         )
-
         self.model.eval()
+
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        self.processor = AutoProcessor.from_pretrained(self.model_id)
         self._initialized = True
 
         logger.info("[PaliGemma] Model loaded successfully")
@@ -78,6 +93,7 @@ class PaliGemmaVQAModel:
         print(f"[PaliGemma] Quantization: {self.quantization}", flush=True)
 
     def answer_query(self, query: str, image_path: str) -> Dict[str, Any]:
+        self.load_model()
         logger.info("[PaliGemma] VQA request received")
         logger.info(f"[PaliGemma] Question: {query}")
         print("[PaliGemma] VQA request received", flush=True)

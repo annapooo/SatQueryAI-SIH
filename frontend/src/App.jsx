@@ -533,7 +533,7 @@ function App() {
                     ) : (
                       <div className="text-xs text-slate-400 bg-slate-950/50 p-3 rounded-lg border border-slate-800/60 flex items-center space-x-2">
                         <AlertCircle className="h-4 w-4 text-slate-500 shrink-0" />
-                        <span>Visual grounding unavailable for this image.</span>
+                        <span>Scene-level / non-spatial query (no localized bounding boxes needed). To trigger visual grounding, ask spatial/object queries like <em>"Are there buildings?"</em> or <em>"Locate water bodies"</em>.</span>
                       </div>
                     )}
                   </div>
