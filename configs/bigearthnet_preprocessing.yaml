@@ -1,0 +1,114 @@
+# BigEarthNet Preprocessing & Sensor Configuration
+# Version: 1.0.0
+# Reference: SatQuery AI Implementation Plan - Remote Sensing Adaptation
+
+config_version: "1.0.0"
+dataset:
+  identifier: "BigEarthNet-S2-v2.0"
+  source_name: "BigEarthNet-MM / BigEarthNet-S2"
+  source_version: "2.0"
+  archive_origin: "TU Berlin RSiM / BIFOLD (Prof. B. Demir, Dr. G. Sumbul)"
+  nomenclature: "CORINE Land Cover 19-class re-annotated"
+  num_classes: 19
+  classes:
+    - "urban_fabric"
+    - "industrial_commercial_units"
+    - "arable_land"
+    - "permanent_crops"
+    - "pastures"
+    - "complex_cultivation_patterns"
+    - "agriculture_with_natural_vegetation"
+    - "agro_forestry_areas"
+    - "broad_leaved_forest"
+    - "coniferous_forest"
+    - "mixed_forest"
+    - "natural_grassland_sparse_vegetation"
+    - "moors_heathland_sclerophyllous_vegetation"
+    - "transitional_woodland_shrub"
+    - "beaches_dunes_sands"
+    - "inland_wetlands"
+    - "coastal_wetlands"
+    - "inland_waters"
+    - "marine_waters"
+
+sensor:
+  platform: "Sentinel-2"
+  instrument: "MSI (MultiSpectral Instrument)"
+  processing_level: "Level-2A Bottom-Of-Atmosphere (BOA) Surface Reflectance"
+  reflectance_scale_factor: 10000.0
+  valid_reflectance_range: [0.0, 1.0]
+  raw_dn_range: [0, 10000]
+
+spectral_bands:
+  native_bands:
+    B02:
+      name: "Blue"
+      central_wavelength_nm: 490
+      spatial_resolution_m: 10
+      patch_dimensions: [120, 120]
+      dtype: "uint16"
+    B03:
+      name: "Green"
+      central_wavelength_nm: 560
+      spatial_resolution_m: 10
+      patch_dimensions: [120, 120]
+      dtype: "uint16"
+    B04:
+      name: "Red"
+      central_wavelength_nm: 665
+      spatial_resolution_m: 10
+      patch_dimensions: [120, 120]
+      dtype: "uint16"
+    B08:
+      name: "NIR (Near Infrared)"
+      central_wavelength_nm: 842
+      spatial_resolution_m: 10
+      patch_dimensions: [120, 120]
+      dtype: "uint16"
+    B11:
+      name: "SWIR-1 (Short-Wave Infrared 1)"
+      central_wavelength_nm: 1610
+      spatial_resolution_m: 20
+      patch_dimensions: [60, 60]
+      dtype: "uint16"
+    B12:
+      name: "SWIR-2 (Short-Wave Infrared 2)"
+      central_wavelength_nm: 2190
+      spatial_resolution_m: 20
+      patch_dimensions: [60, 60]
+      dtype: "uint16"
+
+spectral_composites:
+  natural_rgb:
+    bands: ["B04", "B03", "B02"]
+    description: "True-color composite (Red, Green, Blue)"
+    supported: true
+    default_for_adaptation: true
+  false_color_vegetation:
+    bands: ["B08", "B04", "B03"]
+    description: "Standard CIR vegetation false-color (NIR, Red, Green)"
+    supported: true
+    default_for_adaptation: false
+  swir_composite:
+    bands: ["B12", "B11", "B04"]
+    description: "Moisture / geology / burn severity composite (SWIR2, SWIR1, Red)"
+    supported: true
+    default_for_adaptation: false
+
+preprocessing:
+  rgb_rendering:
+    method: "sensor_aware_percentile_or_direct_rgb"
+    clip_percentiles: [2.0, 98.0]
+    output_dtype: "uint8"
+    channels: 3
+    color_order: "RGB"
+  spatial_transform:
+    native_size: [120, 120]
+    target_model_size: [224, 224]
+    resize_interpolation: "bicubic"
+    preserve_aspect_ratio: true
+  multimodal_formatting:
+    prompt_prefix: "caption en"
+    vqa_adaptation_prefix: "answer en describe land cover"
+    template_id: "ben_s2_caption_v1"
+    template_version: "1.0"
