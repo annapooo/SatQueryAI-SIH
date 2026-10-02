@@ -1,0 +1,58 @@
+# SatQuery AI - RSVQA QLoRA Fine-Tuning Configuration
+# Task 7.16: RSVQA Fine-Tuning Pipeline Preparation (Configuration for future Task 7.16B)
+
+training_guard:
+  training_enabled: false  # MUST remain false during Task 7.16; only set to true in future training task
+
+model:
+  base_model_id: "google/paligemma2-3b-pt-224"
+  local_snapshot: "C:\\Users\\praga\\.cache\\huggingface\\hub\\models--google--paligemma2-3b-pt-224\\snapshots\\96eeb174da13ca1a2b247e4d0867436296c36420"
+  quantization:
+    load_in_4bit: true
+    bnb_4bit_quant_type: "nf4"
+    bnb_4bit_compute_dtype: "float16"
+    bnb_4bit_use_double_quant: true
+
+initialization:
+  supported_modes:
+    - name: "clean_base"
+      description: "Base PaliGemma 2 with freshly initialized LoRA adapter"
+      adapter_source: null
+    - name: "bigearthnet_pre_adapted"
+      description: "Base PaliGemma 2 initialized with Stage 1 BigEarthNet adapter weights"
+      adapter_source: "outputs/checkpoints/qlora_bigearthnet_adaptation_scaled_v1"
+  default_mode: "bigearthnet_pre_adapted"
+
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules:
+    - "q_proj"
+    - "v_proj"
+  bias: "none"
+  task_type: "CAUSAL_LM"
+
+optimization:
+  optimizer: "PagedAdamW8bit"
+  learning_rate: 1.0e-4
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  batch_size: 1
+  gradient_accumulation_steps: 4
+  effective_batch_size: 4
+  warmup_ratio: 0.05
+  lr_scheduler: "cosine"
+  gradient_checkpointing: true
+
+data:
+  train_manifest: "data/manifests/rsvqa_lr_train_split.jsonl"
+  val_manifest: "data/manifests/rsvqa_lr_val_split.jsonl"
+  max_seq_length: 512
+  seed: 42
+
+logging_and_checkpoints:
+  output_dir: "outputs/checkpoints/qlora_rsvqa_finetuned_v1"
+  checkpoint_step_frequency: 50
+  eval_step_frequency: 50
+  save_total_limit: 3
