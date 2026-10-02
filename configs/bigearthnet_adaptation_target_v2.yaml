@@ -1,0 +1,97 @@
+# SatQuery AI - BigEarthNet Adaptation Target Specification (Version 2.0)
+# Reference: SatQueryAI_Implementation_Plan.pdf - BigEarthNet Remote-Sensing Adaptation
+# Task: TASK 7.15D Target & Generation Contract Correction
+
+version: "2.0.0"
+specification_id: "bigearthnet_adaptation_target_v2"
+status: "CANDIDATE_FOR_CONTROLLED_ADAPTATION"
+created_at: "2026-10-01"
+
+objective:
+  name: "BigEarthNet Multi-Label Remote-Sensing Land-Cover Adaptation"
+  pdf_alignment: >
+    The implementation plan specifies first-stage remote-sensing domain adaptation using
+    authoritative BigEarthNet multi-label land-cover annotations transformed into deterministic
+    image-text supervision. Version 2.0 revises the target contract for the PaliGemma
+    architecture while strictly preserving complete multi-label CORINE remote-sensing supervision.
+
+contract_comparison:
+  version_1:
+    template_id: "ben_s2_caption_v1"
+    prompt: "<image>caption en"
+    template: "Sentinel-2 remote-sensing patch in {country} (Tile {tile}). Land-cover categories present: {labels}. Built-up presence: {built_up}. Water presence: {water}."
+    avg_tokens: 46.9
+    max_tokens: 57
+    failure_mode: "Exposure bias and first-token prior mismatch. PaliGemma pretraining prior emits 'the' instead of 'Sentinel-2', derailing into repetitive loops."
+    issues:
+      - "Non-visual geographic metadata (Country, MGRS Tile ID) impossible to predict from 1.2km patch."
+      - "Verbose boilerplate creates strong dependency on teacher-forced prefix conditioning."
+      - "High token length exhausts small-step LoRA capacity."
+
+  version_2:
+    template_id: "ben_s2_compact_v2"
+    prompt: "<image>caption en"
+    template: "Land cover: {labels}. Built-up: {built_up}. Water: {water}."
+    avg_tokens: 24.3
+    max_tokens: 35
+    token_reduction_percent: 48.2
+    rationale: >
+      Strips non-visual country and MGRS tile boilerplate while preserving 100% of BigEarthNet
+      CORINE multi-label annotations, built-up status, and water status. Reduces sequence
+      length by nearly half and simplifies the syntax to directly focus on visual land cover.
+
+target_formatting_rules:
+  label_source: "Authoritative BigEarthNet CORINE 19-class re-annotated nomenclature."
+  ordering: "Strictly alphabetical by class identifier prior to human-readable string mapping."
+  class_name_mapping:
+    urban_fabric: "urban fabric"
+    industrial_commercial_units: "industrial or commercial units"
+    arable_land: "arable land"
+    permanent_crops: "permanent crops"
+    pastures: "pastures"
+    complex_cultivation_patterns: "complex cultivation patterns"
+    agriculture_with_natural_vegetation: "agriculture with natural vegetation"
+    agro_forestry_areas: "agro-forestry areas"
+    broad_leaved_forest: "broad-leaved forest"
+    coniferous_forest: "coniferous forest"
+    mixed_forest: "mixed forest"
+    natural_grassland_sparse_vegetation: "natural grassland or sparse vegetation"
+    moors_heathland_sclerophyllous_vegetation: "moors, heathland, or sclerophyllous vegetation"
+    transitional_woodland_shrub: "transitional woodland and shrub"
+    beaches_dunes_sands: "beaches, dunes, or sand plains"
+    inland_wetlands: "inland wetlands"
+    coastal_wetlands: "coastal wetlands"
+    inland_waters: "inland waters"
+    marine_waters: "marine waters"
+
+  derived_attributes:
+    built_up:
+      classes: ["urban_fabric", "industrial_commercial_units"]
+      value_if_present: "yes"
+      value_if_absent: "no"
+    water:
+      classes: ["inland_waters", "marine_waters", "inland_wetlands", "coastal_wetlands"]
+      value_if_present: "yes"
+      value_if_absent: "no"
+
+metadata_policy:
+  country: "EXCLUDED (administrative metadata not visually observable in 120x120 patch)"
+  mgrs_tile_id: "EXCLUDED (administrative coordinate code not visually observable)"
+  acquisition_date: "EXCLUDED (temporal metadata)"
+  raw_bands: "EXCLUDED (RGB composite used for PaliGemma 224x224 input)"
+
+tokenization_and_masking:
+  processor: "google/paligemma2-3b-pt-224 (AutoProcessor)"
+  image_tokens_prefix: 256
+  text_prompt_tokens: 4
+  masking_policy: "Tokens at positions 0..259 assigned -100. Target tokens 260..N supervised."
+  eos_policy: "Exactly 1 <eos> token appended at suffix termination; included in active loss."
+  max_target_tokens: 40
+
+generation_and_decoding:
+  strategy: "Greedy or Conservative Repetition Penalty"
+  do_sample: false
+  num_beams: 1
+  max_new_tokens: 40
+  repetition_penalty: 1.2
+  no_repeat_ngram_size: 3

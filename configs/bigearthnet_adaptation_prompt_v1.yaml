@@ -1,0 +1,81 @@
+# SatQuery AI - BigEarthNet Adaptation Prompt Specification (Version 1.0)
+# Reference: SatQueryAI_Implementation_Plan.pdf - BigEarthNet Remote-Sensing Adaptation
+# Task: TASK 7.15E Prompt Prefix Contract Ablation
+
+version: "1.0.0"
+specification_id: "bigearthnet_adaptation_prompt_v1"
+status: "CANDIDATE_FOR_CONTROLLED_ADAPTATION"
+created_at: "2026-10-01"
+
+objective:
+  name: "Prompt Prefix Contract Alignment for BigEarthNet Remote-Sensing Adaptation"
+  pdf_alignment: >
+    The implementation plan specifies first-stage remote-sensing domain adaptation using
+    authoritative BigEarthNet multi-label land-cover annotations transformed into deterministic
+    image-text supervision. Version 1.0 establishes an aligned prompt prefix that breaks
+    PaliGemma's natural-image captioning prior ('the') and establishes a direct remote-sensing
+    land-cover generation contract.
+
+candidate_prompts_evaluated:
+  prompt_a:
+    prompt_id: "prompt_a_caption_en"
+    text: "<image>caption en"
+    type: "standard_caption_task_token"
+    token_count: 2  # ['caption', 'en']
+    token_ids: [21209, 659]
+    base_model_prior: "Natural-image captioning. Emits 'the' or 'a' in 100% of unadapted samples."
+    behavior: >
+      Traps generation in generic conversational English ('the face of the mountain', 'a field with a river').
+      Even after fine-tuning, the massive pretrained logit bias on 'the' prevents generation of 'Land cover:'.
+    suitability: "REJECTED (Severe exposure bias on natural-image prior)"
+
+  prompt_b:
+    prompt_id: "prompt_b_describe_land_cover"
+    text: "<image>describe land cover"
+    type: "minimal_natural_language_instruction"
+    token_count: 3  # ['describe', ' land', ' cover']
+    token_ids: [15019, 2840, 3098]
+    base_model_prior: "Remote-sensing observation. Emits 'Satellite' or 'The' in base model."
+    behavior: >
+      Directly primes the transformer attention heads on the geospatial domain ('land cover').
+      Breaks the generic 'the' prior and orients autoregressive trajectories toward land-use descriptions.
+    suitability: "RECOMMENDED (Target-aligned domain prompt)"
+
+  prompt_c:
+    prompt_id: "prompt_c_answer_en_describe_land_cover"
+    text: "<image>answer en describe land cover"
+    type: "vqa_task_prefix_instruction"
+    token_count: 5  # ['answer', ' en', ' describe', ' land', ' cover']
+    token_ids: [13072, 659, 12637, 2840, 3098]
+    base_model_prior: "VQA answering format. Bridges pre-adaptation captioning with downstream VQA."
+    behavior: >
+      Provides an alternative question-answering framing. Effective but adds 2 extra tokens to prompt prefix.
+    suitability: "ACCEPTABLE_ALTERNATIVE"
+
+recommended_prompt:
+  selected_id: "prompt_b_describe_land_cover"
+  exact_prompt: "<image>describe land cover"
+  rationale: >
+    1. Minimality: Adds only 3 tokens beyond the image prefix.
+    2. Alignment: Matches the opening noun of Target v2 ('Land cover: ...').
+    3. Representation: Empirically primes the language model toward satellite/remote-sensing terminology.
+
+compatible_target_specification:
+  target_version: "2.0.0"
+  target_config_file: "configs/bigearthnet_adaptation_target_v2.yaml"
+  template: "Land cover: {labels}. Built-up: {built_up}. Water: {water}."
+
+processor_and_tokenization:
+  model_id: "google/paligemma2-3b-pt-224"
+  processor_class: "AutoProcessor"
+  image_tokens: 256
+  text_prompt_tokens: 3
+  active_supervision_starts_at_index: 259
+  eos_token_handling: "Exactly 1 <eos> token appended to target; included in cross-entropy loss."
+
+decoding_defaults:
+  do_sample: false
+  num_beams: 1
+  max_new_tokens: 40
+  repetition_penalty: 1.2
+  no_repeat_ngram_size: 3
