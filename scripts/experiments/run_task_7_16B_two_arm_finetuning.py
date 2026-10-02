@@ -314,52 +314,90 @@ def train_single_arm(
     processor.save_pretrained(output_checkpoint_dir)
     print(f"\n  * Checkpoint persisted to {output_checkpoint_dir}", flush=True)
 
-    # Save Training History JSON
+    # Save Training History JSON including parameter updates and periodic diagnostics
+    history_payload = {
+        "task": "TASK 7.16B",
+        "arm": arm_name,
+        "checkpoint_dir": output_checkpoint_dir,
+        "num_steps": num_steps,
+        "total_duration_sec": elapsed_sec,
+        "initial_loss": training_history[0]["loss"],
+        "final_loss": training_history[-1]["loss"],
+        "parameter_updates": param_audit_records,
+        "periodic_diagnostics": periodic_checks,
+        "history": training_history
+    }
     with open(history_json_path, "w", encoding="utf-8") as f:
-        json.dump({
-            "task": "TASK 7.16B",
-            "arm": arm_name,
-            "num_steps": num_steps,
-            "total_duration_sec": elapsed_sec,
-            "history": training_history
-        }, f, indent=2)
+        json.dump(history_payload, f, indent=2)
     print(f"  * Saved {history_json_path}", flush=True)
 
-    # Free Training Model
     del model, base_model, optimizer
     gc.collect()
     torch.cuda.empty_cache()
+    print(f"\n[Training Complete] {arm_name.upper()} finished all {num_steps} steps.", flush=True)
+    return history_payload
 
-    # Fresh-Process / Isolated Reload Evaluation on 100 Validation Samples
-    print(f"\n[Reload Evaluation] Reloading fresh base + {arm_name} adapter from {output_checkpoint_dir}...", flush=True)
-    reloaded_base = PaliGemmaForConditionalGeneration.from_pretrained(
+
+def evaluate_fresh_checkpoint(
+    arm_name: str,
+    checkpoint_dir: str,
+    results_json_path: str,
+    history_json_path: str,
+    val_100: List[Dict[str, Any]],
+    device: str = "cuda"
+) -> Dict[str, Any]:
+    """Perform isolated fresh-process evaluation of a saved LoRA checkpoint."""
+    print("\n" + "=" * 80, flush=True)
+    print(f"FRESH-PROCESS EVALUATION: {arm_name.upper()} FROM {checkpoint_dir}", flush=True)
+    print("=" * 80, flush=True)
+
+    bnb_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.float16,
+        bnb_4bit_use_double_quant=True
+    )
+    processor = AutoProcessor.from_pretrained(MODEL_ID)
+    base_model = PaliGemmaForConditionalGeneration.from_pretrained(
         MODEL_ID,
         quantization_config=bnb_config,
-        device_map="auto",
+        device_map={"": 0},
         torch_dtype=torch.float16
     )
-    reloaded_model = PeftModel.from_pretrained(reloaded_base, output_checkpoint_dir)
-    reloaded_model.eval()
+    model = PeftModel.from_pretrained(base_model, checkpoint_dir)
+    model.eval()
 
-    final_eval_100 = evaluate_rsvqa_subset(reloaded_model, processor, val_100, device=device)
+    final_eval_100 = evaluate_rsvqa_subset(model, processor, val_100, device=device)
     print(f"\n================================================================================")
     print(f"{arm_name.upper()} FINAL VALIDATION ACCURACY (100 SAMPLES): {final_eval_100['overall_accuracy']}% ({final_eval_100['correct_count']}/100)")
     for cat, cdata in final_eval_100["category_accuracies"].items():
         print(f"  * {cat.capitalize():<15}: {cdata['accuracy']}% ({cdata['correct']}/{cdata['total']})")
     print(f"================================================================================")
 
-    periodic_checks[f"step_{num_steps}"] = final_eval_100["overall_accuracy"]
+    # Load history metadata if available
+    meta = {}
+    if os.path.exists(history_json_path):
+        with open(history_json_path, "r", encoding="utf-8") as f:
+            h = json.load(f)
+            meta = {
+                "num_optimization_steps": h.get("num_steps", 200),
+                "total_training_sec": h.get("total_duration_sec", 0.0),
+                "initial_loss": h.get("initial_loss", 0.0),
+                "final_loss": h.get("final_loss", 0.0),
+                "parameter_updates": h.get("parameter_updates", {}),
+                "periodic_diagnostics": h.get("periodic_diagnostics", {})
+            }
 
     arm_results_payload = {
         "task": "TASK 7.16B",
         "arm": arm_name,
-        "checkpoint_dir": output_checkpoint_dir,
-        "num_optimization_steps": num_steps,
-        "total_training_sec": elapsed_sec,
-        "initial_loss": training_history[0]["loss"],
-        "final_loss": training_history[-1]["loss"],
-        "parameter_updates": param_audit_records,
-        "periodic_diagnostics": periodic_checks,
+        "checkpoint_dir": checkpoint_dir,
+        "num_optimization_steps": meta.get("num_optimization_steps", 200),
+        "total_training_sec": meta.get("total_training_sec", 0.0),
+        "initial_loss": meta.get("initial_loss", 0.0),
+        "final_loss": meta.get("final_loss", 0.0),
+        "parameter_updates": meta.get("parameter_updates", {}),
+        "periodic_diagnostics": meta.get("periodic_diagnostics", {}),
         "final_validation_100": final_eval_100
     }
 
@@ -367,11 +405,12 @@ def train_single_arm(
         json.dump(arm_results_payload, f, indent=2)
     print(f"  * Saved {results_json_path}", flush=True)
 
-    del reloaded_model, reloaded_base
+    del model, base_model
     gc.collect()
     torch.cuda.empty_cache()
 
     return arm_results_payload
+
 
 
 def run_two_arm_comparison(clean_results: Dict[str, Any], ben_results: Dict[str, Any], val_100: List[Dict[str, Any]]):
@@ -523,7 +562,7 @@ def run_two_arm_comparison(clean_results: Dict[str, Any], ben_results: Dict[str,
 
 def main():
     parser = argparse.ArgumentParser(description="Task 7.16B: Two-Arm RSVQA QLoRA Fine-Tuning")
-    parser.add_argument("--arm", type=str, default="all", choices=["clean_base", "bigearthnet_pre_adapted", "compare", "all"], help="Execution mode")
+    parser.add_argument("--arm", type=str, default="all", choices=["clean_base", "bigearthnet_pre_adapted", "eval_clean", "eval_ben", "compare", "all"], help="Execution mode")
     parser.add_argument("--steps", type=int, default=200, help="Number of optimizer steps per arm")
     args = parser.parse_args()
 
@@ -545,7 +584,7 @@ def main():
     ben_results = None
 
     if args.arm in ["clean_base", "all"]:
-        clean_results = train_single_arm(
+        train_single_arm(
             arm_name="clean_base",
             output_checkpoint_dir=DIR_ARM_A,
             history_json_path=HISTORY_CLEAN_JSON,
@@ -555,9 +594,25 @@ def main():
             diag_val_25=diag_val_25,
             num_steps=args.steps
         )
+        clean_results = evaluate_fresh_checkpoint(
+            arm_name="clean_base",
+            checkpoint_dir=DIR_ARM_A,
+            results_json_path=RESULTS_CLEAN_JSON,
+            history_json_path=HISTORY_CLEAN_JSON,
+            val_100=val_100
+        )
+
+    if args.arm == "eval_clean":
+        clean_results = evaluate_fresh_checkpoint(
+            arm_name="clean_base",
+            checkpoint_dir=DIR_ARM_A,
+            results_json_path=RESULTS_CLEAN_JSON,
+            history_json_path=HISTORY_CLEAN_JSON,
+            val_100=val_100
+        )
 
     if args.arm in ["bigearthnet_pre_adapted", "all"]:
-        ben_results = train_single_arm(
+        train_single_arm(
             arm_name="bigearthnet_pre_adapted",
             output_checkpoint_dir=DIR_ARM_B,
             history_json_path=HISTORY_BEN_JSON,
@@ -566,6 +621,16 @@ def main():
             val_100=val_100,
             diag_val_25=diag_val_25,
             num_steps=args.steps
+        )
+
+
+    if args.arm == "eval_ben":
+        ben_results = evaluate_fresh_checkpoint(
+            arm_name="bigearthnet_pre_adapted",
+            checkpoint_dir=DIR_ARM_B,
+            results_json_path=RESULTS_BEN_JSON,
+            history_json_path=HISTORY_BEN_JSON,
+            val_100=val_100
         )
 
     if args.arm in ["compare", "all"]:
@@ -584,3 +649,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
